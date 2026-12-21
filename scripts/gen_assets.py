@@ -93,42 +93,57 @@ def circle_mask(size):
     return m.resize((size, size), Image.LANCZOS)
 
 
-def make_icons():
-    # adaptive foreground: 108dp viewport, coloured line bee inside the 66dp safe zone
-    fg_svg = BEE_FILLED_SVG.format(w=432, scale=0.88, line="#020048", fill="#F5E400", wing="#FFF6B3")
-    for dens, px in (("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)):
-        svg_png(fg_svg, os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher_foreground.png"), px)
+ART_DIR = os.path.abspath(os.path.join(HERE, "..", "art"))
 
-    # legacy launcher icons: plain white tile + coloured line bee
+
+def load_i(name):
+    return Image.open(os.path.join(ART_DIR, name)).convert("RGB")
+
+
+def make_icons():
+    """App icon: the big portrait artwork (head.png)."""
+    head = load_i("head.png")
+    # adaptive icon foreground: full-bleed portrait, system mask crops the centre
+    for dens, px in (("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)):
+        head.resize((px, px), Image.LANCZOS).convert("RGBA").save(
+            os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher_foreground.png"))
+    # legacy icons: rounded-square / round portrait
     for dens, px in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
         big = px * 4
-        bell = BEE_FILLED_SVG.format(w=big, scale=0.86, line="#020048", fill="#F5E400", wing="#FFF6B3")
-        tmp = "/tmp/_bee_tmp_%d.png" % big
-        svg_png(bell, tmp, big)
-        layer = Image.open(tmp).convert("RGBA")
-        # square rounded
-        base = Image.new("RGBA", (big, big), (255, 255, 255, 255))
-        base.alpha_composite(layer)
-        base.putalpha(rounded_mask(big, big * 0.22))
-        base.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher.png"))
-        # round
-        base = Image.new("RGBA", (big, big), (255, 255, 255, 255))
-        base.alpha_composite(layer)
-        base.putalpha(circle_mask(big))
-        base.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher_round.png"))
-        os.remove(tmp)
-
-
-def save_bee_png(path, size, color, scale, bg=None):
-    svg_png(BEE_SVG.format(w=size, scale=scale, color=color), path, size, bg=bg)
+        im = head.resize((big, big), Image.LANCZOS).convert("RGBA")
+        sq = im.copy()
+        sq.putalpha(rounded_mask(big, big * 0.22))
+        sq.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher.png"))
+        rd = im.copy()
+        rd.putalpha(circle_mask(big))
+        rd.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher_round.png"))
 
 
 def make_logos():
-    # Keep the original coloured bee artwork for the in-app logo: remove our old overlays
-    for stale in ("drawable/logo.png", "drawable-night/logo.png", "drawable-night/honeybee.png"):
+    """In-app artwork stays the original coloured bee logo (night = indigo lift)."""
+    for stale in ("drawable/logo.png", "drawable-night/honeybee.png"):
         p = os.path.join(OUT, stale)
         if os.path.exists(p):
             os.remove(p)
+
+
+def make_bee_bg():
+    """Main-page hero background: full-body light / dark artwork with soft
+    feathered borders (padded by edge replication) so it melts into the page."""
+    pad = 130
+    for src_name, out_rel in (("full_light.png", "drawable/bee_bg.png"), ("full_dark.png", "drawable-night/bee_bg.png")):
+        im = load_i(src_name)
+        arr = np.array(im)
+        arrp = np.pad(arr, ((pad, pad), (pad, pad), (0, 0)), mode="edge")
+        h, w, _ = arrp.shape
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        d = np.minimum(np.minimum(yy, h - 1 - yy), np.minimum(xx, w - 1 - xx))
+        t = np.clip(d / pad, 0.0, 1.0)
+        alpha = t * t * (3.0 - 2.0 * t)
+        rgba = np.dstack([arrp, (alpha * 255).astype(np.uint8)])
+        dst = os.path.join(OUT, out_rel)
+        ensure(os.path.dirname(dst))
+        Image.fromarray(rgba, "RGBA").save(dst)
 
 
 def load_rgba(path):
@@ -241,7 +256,6 @@ def make_dark_variants():
     d = os.path.join(SRC_RES, "drawable")
     n = os.path.join(OUT, "drawable-night")
     ensure(n)
-    recolor_bee_night(os.path.join(d, "honeybee.png"), os.path.join(n, "honeybee.png"))
     recolor_bee_night(os.path.join(d, "logo.png"), os.path.join(n, "logo.png"))
     # plain navy glyph icons (back arrow, share arrow)
     for name in ("back.png", "share_icon.png", "yes_black.png"):
@@ -318,6 +332,7 @@ def make_splash_wordmark():
 if __name__ == "__main__":
     make_icons()
     make_logos()
+    make_bee_bg()
     make_splash_wordmark()
     make_dark_variants()
     print("assets generated into", OUT)

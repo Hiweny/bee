@@ -84,8 +84,8 @@ public final class BeeTheme {
     /* palette                                                           */
     /* ---------------------------------------------------------------- */
 
-    private static final int C_PAGE = 0x101319;
-    private static final int C_PAGE_BLACK = 0x0F1218;
+    private static final int C_PAGE = 0x080E20;
+    private static final int C_PAGE_BLACK = 0x070B18;
     private static final int C_SURFACE = 0x181C25;
     private static final int C_SURFACE_2 = 0x1A1F2A;
     private static final int C_ELEV = 0x252B38;

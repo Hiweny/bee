@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="@style/Theme.AppCompat">
-        <item name="android:windowBackground">#ff0f1218</item>
+        <item name="android:windowBackground">#ff080e20</item>
     </style>
     <style name="AppTheme.NoActionBar" parent="@style/AppTheme">
-        <item name="android:statusBarColor">#ff0f1218</item>
-        <item name="android:navigationBarColor">#ff0f1218</item>
+        <item name="android:statusBarColor">#ff080e20</item>
+        <item name="android:navigationBarColor">#ff080e20</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#ff0f1218</item>
+        <item name="android:windowBackground">#ff080e20</item>
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>
     <style name="Theme.AppCompat.Light.NoActionBar" parent="@style/Theme.AppCompat.NoActionBar">
-        <item name="android:statusBarColor">#ff0f1218</item>
-        <item name="android:navigationBarColor">#ff0f1218</item>
+        <item name="android:statusBarColor">#ff080e20</item>
+        <item name="android:navigationBarColor">#ff080e20</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#ff0f1218</item>
+        <item name="android:windowBackground">#ff080e20</item>
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>

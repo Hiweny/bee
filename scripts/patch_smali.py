@@ -300,6 +300,81 @@ def patch_webviews():
                     bump("webview darken")
 
 
+def patch_hero_background():
+    """MainActivity.layout_init(): swap the bee-logo ImageView for the full-body
+    character artwork (drawable/bee_bg, night variant picked automatically)."""
+    path = os.path.join(ROOT, "smali/com/honeybee/mf1764136383/ui/MainActivity.smali")
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+    old = "    invoke-virtual {v10, v3, v5}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"
+    new = "    invoke-static {v3, v5, v10}, Lcom/bee/dark/BeeArt;->placeHero(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;Landroid/widget/FrameLayout;)V"
+    if content.count(old) != 1:
+        raise SystemExit("hero addView call not found (%d)" % content.count(old))
+    content = content.replace(old, new)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    bump("hero background")
+
+
+def patch_promo_texts():
+    """Remove the modder's promo copy (tg group / 123123 hint) and stop forcing t.me links."""
+    # 1) login page 123123 hint: clear text AND hide the row (it was clickable and
+    #    opened the "forgot password" ad page)
+    login = os.path.join(ROOT, "smali/com/honeybee/mf1764136383/ui/LoginActivity.smali")
+    with open(login, "r", encoding="utf-8") as f:
+        lines = f.readlines()
+    lit = r'"\u8d26\u53f7\u5bc6\u7801\u90fd\u662f123123\uff0c\u4e0d\u8981\u586b123456"'
+    for i, line in enumerate(lines):
+        if line.strip().startswith("const-string v2, ") and lit in line:
+            lines[i] = '    const-string v2, ""\n'
+            for j in range(i + 1, min(i + 10, len(lines))):
+                m = re.match(r'^\s*invoke-virtual \{(v\d+), v2\}, Landroid/widget/TextView;->setText\(Ljava/lang/CharSequence;\)V', lines[j])
+                if m:
+                    tv = m.group(1)
+                    ins = ("\n    const/16 v2, 0x8\n\n"
+                           "    invoke-virtual {%s, v2}, Landroid/widget/TextView;->setVisibility(I)V\n" % tv)
+                    lines.insert(j + 1, ins)
+                    bump("123123 hint removed", 1)
+                    break
+            else:
+                raise SystemExit("setText for 123123 hint not found")
+            break
+    else:
+        raise SystemExit("123123 hint literal not found")
+    with open(login, "w", encoding="utf-8") as f:
+        f.writelines(lines)
+
+    # 2) remaining promo strings: tg banner text -> "" ; forced t.me urls -> project repo
+    reps = [
+        (r'const-string (v\d+|p\d+), "\\u66f4\\u591a\\u7834\\u89e3\\u8d44\\u6e90tg\\u7fa4\\uff1at\.me/oiomua"',
+         r'const-string \1, ""', "promo text"),
+        (r'const-string (v\d+|p\d+), "https://t\.me/oiomua"',
+         r'const-string \1, "https://github.com/Hiweny/bee"', "tg url"),
+    ]
+    for base in sorted(os.listdir(ROOT)):
+        if not (base == "smali" or base.startswith("smali_classes")):
+            continue
+        smali_root = os.path.join(ROOT, base)
+        for dirpath, _d, filenames in os.walk(smali_root):
+            for fn in filenames:
+                if not fn.endswith(".smali"):
+                    continue
+                path = os.path.join(dirpath, fn)
+                rel = os.path.relpath(path, smali_root)
+                if not rel.startswith(PACKAGE_PREFIXES):
+                    continue
+                with open(path, "r", encoding="utf-8") as f:
+                    src = f.read()
+                out = src
+                for pat, rep, key in reps:
+                    out, n = re.subn(pat, rep, out)
+                    if n:
+                        bump(key, n)
+                if out != src:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(out)
+
+
 def main():
     for path in iter_smali():
         patch_colors(path)
@@ -307,6 +382,8 @@ def main():
     patch_comm_url_api()
     patch_login_tasks()
     patch_webviews()
+    patch_hero_background()
+    patch_promo_texts()
     print("smali patch stats:", stats)
 
 
