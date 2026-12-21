@@ -94,7 +94,7 @@ public final class BeeTheme {
     private static final int C_TEXT = 0xE7EBFF;
     private static final int C_TEXT_SOFT = 0xC7D0E4;
     private static final int C_TEXT_DIM = 0x9BA5BA;
-    private static final int C_DARK_ON_ACCENT = 0x0B0E16;
+    private static final int C_DARK_ON_ACCENT = 0xFF0B0E16;
 
     private static int withA(int rgb, int a) {
         return (a << 24) | (rgb & 0x00FFFFFF);
@@ -409,7 +409,7 @@ public final class BeeTheme {
             return;
         }
         try {
-            web.setBackgroundColor(C_PAGE);
+            web.setBackgroundColor(0xFF101319);
             WebSettings s = web.getSettings();
             if (s != null) {
                 s.setJavaScriptEnabled(true);

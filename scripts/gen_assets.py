@@ -20,8 +20,7 @@ NAVY = (2, 0, 72)
 WHITE = (255, 255, 255)
 NIGHT_STROKE = (233, 236, 255)
 
-BEE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="{w}" height="{w}">
-  <g transform="translate(54 52) scale({scale}) translate(-54 -52)" fill="none" stroke="{color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+BEE_PATHS = """
     <circle cx="54" cy="34.5" r="7.5"/>
     <path d="M 49 28.2 C 47 24.6 44.8 22.4 42.4 20.6"/>
     <circle cx="41" cy="19.6" r="1.5"/>
@@ -33,6 +32,39 @@ BEE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width
     <path d="M 39.6 58.5 C 45.5 63 62.5 63 68.4 58.5"/>
     <path d="M 41.2 68.5 C 47 73.5 61 73.5 66.8 68.5"/>
     <path d="M 54 81 L 54 85.5"/>
+"""
+
+# monoline variant (used on splash, stroke only)
+BEE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="{w}" height="{w}">
+  <g transform="translate(54 53) scale({scale}) translate(-54 -53)" fill="none" stroke="{color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="54" cy="34.5" r="7.5"/>
+    <path d="M 49 28.2 C 47 24.6 44.8 22.4 42.4 20.6"/>
+    <circle cx="41" cy="19.6" r="1.5"/>
+    <path d="M 59 28.2 C 61 24.6 63.2 22.4 65.6 20.6"/>
+    <circle cx="67" cy="19.6" r="1.5"/>
+    <path d="M 46.5 41.0 C 41 33.5 30 25.0 23.5 27.5 C 18.5 29.5 22.5 41.5 31 45.0 C 37 47.5 43 45.5 46.5 41.0 Z"/>
+    <path d="M 61.5 41.0 C 67 33.5 78 25.0 84.5 27.5 C 89.5 29.5 85.5 41.5 77 45.0 C 71 47.5 65 45.5 61.5 41.0 Z"/>
+    <path d="M 54 44.5 C 64 44.5 70 52 70 62 C 70 73 64 81 54 81 C 44 81 38 73 38 62 C 38 52 44 44.5 54 44.5 Z"/>
+    <path d="M 39.6 58.5 C 45.5 63 62.5 63 68.4 58.5"/>
+    <path d="M 41.2 68.5 C 47 73.5 61 73.5 66.8 68.5"/>
+    <path d="M 54 81 L 54 85.5"/>
+  </g>
+</svg>"""
+
+# filled variant: brand colours restored (navy lines + yellow fills), used for the app icon / splash mark
+BEE_FILLED_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="{w}" height="{w}">
+  <g transform="translate(54 53) scale({scale}) translate(-54 -53)" stroke="{line}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 46.5 41.0 C 41 33.5 30 25.0 23.5 27.5 C 18.5 29.5 22.5 41.5 31 45.0 C 37 47.5 43 45.5 46.5 41.0 Z" fill="{wing}"/>
+    <path d="M 61.5 41.0 C 67 33.5 78 25.0 84.5 27.5 C 89.5 29.5 85.5 41.5 77 45.0 C 71 47.5 65 45.5 61.5 41.0 Z" fill="{wing}"/>
+    <path d="M 54 44.5 C 64 44.5 70 52 70 62 C 70 73 64 81 54 81 C 44 81 38 73 38 62 C 38 52 44 44.5 54 44.5 Z" fill="{fill}"/>
+    <path d="M 39.6 58.5 C 45.5 63 62.5 63 68.4 58.5" fill="none"/>
+    <path d="M 41.2 68.5 C 47 73.5 61 73.5 66.8 68.5" fill="none"/>
+    <path d="M 54 81 L 54 85.5" fill="none"/>
+    <circle cx="54" cy="34.5" r="7.5" fill="{fill}"/>
+    <circle cx="41" cy="19.6" r="1.9" fill="{fill}" stroke-width="2.2"/>
+    <circle cx="67" cy="19.6" r="1.9" fill="{fill}" stroke-width="2.2"/>
+    <path d="M 49 28.2 C 47 24.6 44.8 22.4 42.4 20.6" fill="none"/>
+    <path d="M 59 28.2 C 61 24.6 63.2 22.4 65.6 20.6" fill="none"/>
   </g>
 </svg>"""
 
@@ -62,19 +94,18 @@ def circle_mask(size):
 
 
 def make_icons():
-    # adaptive foreground (108dp viewport, bee scaled to fit the 66dp safe zone)
-    fg_svg = BEE_SVG.format(w=432, scale=0.90, color="#020048")
+    # adaptive foreground: 108dp viewport, coloured line bee inside the 66dp safe zone
+    fg_svg = BEE_FILLED_SVG.format(w=432, scale=0.88, line="#020048", fill="#F5E400", wing="#FFF6B3")
     for dens, px in (("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)):
         svg_png(fg_svg, os.path.join(OUT, "mipmap-%s" % dens, "ic_launcher_foreground.png"), px)
 
-    # legacy launcher icons: monochrome line bee on a plain (colourless) tile
+    # legacy launcher icons: plain white tile + coloured line bee
     for dens, px in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
         big = px * 4
-        bell = BEE_SVG.format(w=big, scale=0.86, color="#020048")
+        bell = BEE_FILLED_SVG.format(w=big, scale=0.86, line="#020048", fill="#F5E400", wing="#FFF6B3")
         tmp = "/tmp/_bee_tmp_%d.png" % big
         svg_png(bell, tmp, big)
-        layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-        layer.paste(Image.open(tmp).convert("RGBA"), (0, 0), Image.open(tmp).convert("RGBA"))
+        layer = Image.open(tmp).convert("RGBA")
         # square rounded
         base = Image.new("RGBA", (big, big), (255, 255, 255, 255))
         base.alpha_composite(layer)
@@ -93,9 +124,11 @@ def save_bee_png(path, size, color, scale, bg=None):
 
 
 def make_logos():
-    # in-app brand mark (transparent background)
-    save_bee_png(os.path.join(OUT, "drawable", "logo.png"), 300, "#020048", 0.92)
-    save_bee_png(os.path.join(OUT, "drawable-night", "logo.png"), 300, "#E9ECFF", 0.92)
+    # Keep the original coloured bee artwork for the in-app logo: remove our old overlays
+    for stale in ("drawable/logo.png", "drawable-night/logo.png", "drawable-night/honeybee.png"):
+        p = os.path.join(OUT, stale)
+        if os.path.exists(p):
+            os.remove(p)
 
 
 def load_rgba(path):
@@ -184,6 +217,23 @@ def darken_share_bg(src, dst):
     save_arr(a, dst)
 
 
+def recolor_bee_night(src, dst):
+    """Keep the original coloured bee artwork (yellow fills stay):
+    lift the deep navy silhouette to a visible indigo so the filled logo still
+    reads well on the dark page."""
+    a = load_rgba(src)
+    r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    mx = np.maximum(np.maximum(r, g), b)
+    mn = np.minimum(np.minimum(r, g), b)
+    is_navy = (b >= r) & (mx < 160) & ((mx - mn) < 150) & (al > 0)
+    is_yellow = (r > 170) & (g > 150) & (b < 140)
+    m = is_navy & (~is_yellow)
+    a[m, 0] = 0x4D
+    a[m, 1] = 0x5F
+    a[m, 2] = 0xE6
+    save_arr(a, dst)
+
+
 def make_dark_variants():
     if not SRC_RES:
         print("BEE_SRC_RES not set, skipping bitmap night variants")
@@ -191,8 +241,8 @@ def make_dark_variants():
     d = os.path.join(SRC_RES, "drawable")
     n = os.path.join(OUT, "drawable-night")
     ensure(n)
-    recolor_line_art(os.path.join(d, "honeybee.png"), os.path.join(n, "honeybee.png"), NIGHT_STROKE)
-    recolor_line_art(os.path.join(d, "logo.png"), os.path.join(n, "logo.png"), NIGHT_STROKE)
+    recolor_bee_night(os.path.join(d, "honeybee.png"), os.path.join(n, "honeybee.png"))
+    recolor_bee_night(os.path.join(d, "logo.png"), os.path.join(n, "logo.png"))
     # plain navy glyph icons (back arrow, share arrow)
     for name in ("back.png", "share_icon.png", "yes_black.png"):
         recolor_line_art(os.path.join(d, name), os.path.join(n, name), NIGHT_STROKE)
@@ -242,7 +292,7 @@ def make_splash_wordmark():
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bee_size = H - 16
     bee_png = "/tmp/_splash_bee.png"
-    svg_png(BEE_SVG.format(w=bee_size, scale=0.98, color="#FFFFFF"), bee_png, bee_size)
+    svg_png(BEE_FILLED_SVG.format(w=bee_size, scale=0.98, line="#FFFFFF", fill="#F5E400", wing="#FFF0A0"), bee_png, bee_size)
     bee = Image.open(bee_png).convert("RGBA")
     d = ImageDraw.Draw(img)
     font = None
