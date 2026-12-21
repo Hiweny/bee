@@ -3,6 +3,8 @@ package com.bee.dark;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
@@ -177,6 +179,9 @@ public final class BeeSession {
         if (u == null || p == null) {
             return;
         }
+        if (!isOnline(app)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
             if (now - sLastTry < 12000L) {
@@ -193,6 +198,19 @@ public final class BeeSession {
             t.start();
         } else {
             relogin(app);
+        }
+    }
+
+    private static boolean isOnline(Context ctx) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) {
+                return true;
+            }
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Throwable t) {
+            return true;
         }
     }
 
@@ -246,13 +264,15 @@ public final class BeeSession {
                 }
             }
 
-            for (int i = 0; i < domains.size(); i++) {
+            int tried = 0;
+            for (int i = 0; i < domains.size() && tried < 4; i++) {
                 String d = domains.get(i);
+                tried++;
                 try {
                     String url = d + "/myapi/eapilogin?&phone=" + URLEncoder.encode(u, "UTF-8")
                             + "&passwd=" + URLEncoder.encode(p, "UTF-8")
                             + "&ver_code=&sign=" + sign;
-                    String body = httpGet(url, 3500, 4500);
+                    String body = httpGet(url, 2000, 3000);
                     if (body == null || body.length() == 0) {
                         continue;
                     }
