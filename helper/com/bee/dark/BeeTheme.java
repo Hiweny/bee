@@ -1,0 +1,429 @@
+package com.bee.dark;
+
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.view.View;
+import android.view.ViewParent;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.TextView;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.WeakHashMap;
+
+/**
+ * Runtime dark theme engine for the repackaged "bee" client.
+ *
+ * Light mode returns every colour untouched (the original look is preserved).
+ * Night mode is decided by the system configuration (Resources.getSystem()),
+ * which is refreshed on every Activity (re)creation in BaseActivity.getResources().
+ */
+public final class BeeTheme {
+
+    // 0 = unknown, 1 = night, 2 = day
+    private static volatile int sNight = 0;
+
+    private static final WeakHashMap<View, Integer> sOrigText = new WeakHashMap<View, Integer>();
+
+    private BeeTheme() {
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* night detection                                                   */
+    /* ---------------------------------------------------------------- */
+
+    public static boolean isNight() {
+        int n = sNight;
+        if (n != 0) {
+            return n == 1;
+        }
+        return sysNight();
+    }
+
+    private static boolean sysNight() {
+        try {
+            Configuration c = Resources.getSystem().getConfiguration();
+            return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Replacement body for BaseActivity.getResources(): the original app reset the
+     * whole resource configuration to defaults (which also forced day mode).
+     * We keep that behaviour (fixed px design) but preserve the system night bit.
+     */
+    public static void fixConfig(Resources res) {
+        try {
+            Configuration cur = res.getConfiguration();
+            int mode = cur.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            boolean night = (mode == Configuration.UI_MODE_NIGHT_YES);
+            sNight = night ? 1 : 2;
+
+            Configuration def = new Configuration();
+            def.setToDefaults();
+            def.uiMode = (def.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | mode;
+            res.updateConfiguration(def, res.getDisplayMetrics());
+        } catch (Throwable t) {
+            try {
+                sNight = sysNight() ? 1 : 2;
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* palette                                                           */
+    /* ---------------------------------------------------------------- */
+
+    private static final int C_PAGE = 0x101319;
+    private static final int C_PAGE_BLACK = 0x0F1218;
+    private static final int C_SURFACE = 0x181C25;
+    private static final int C_SURFACE_2 = 0x1A1F2A;
+    private static final int C_ELEV = 0x252B38;
+    private static final int C_LINE = 0x2A3140;
+    private static final int C_NAVY_BG = 0x1B2360;
+    private static final int C_TEXT = 0xE7EBFF;
+    private static final int C_TEXT_SOFT = 0xC7D0E4;
+    private static final int C_TEXT_DIM = 0x9BA5BA;
+    private static final int C_DARK_ON_ACCENT = 0x0B0E16;
+
+    private static int withA(int rgb, int a) {
+        return (a << 24) | (rgb & 0x00FFFFFF);
+    }
+
+    private static int bump(int a) {
+        if (a == 0 || a >= 0xFF) {
+            return a;
+        }
+        return Math.max(a, 0xCC);
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* colour mapping                                                    */
+    /* ---------------------------------------------------------------- */
+
+    public static int mapBg(int argb) {
+        if (!isNight()) {
+            return argb;
+        }
+        int a = argb >>> 24;
+        if (a == 0) {
+            return argb;
+        }
+        int rgb = argb & 0x00FFFFFF;
+
+        if (a < 0xF0) {
+            // translucent layers (scrims, overlays)
+            if (rgb == 0x020048) {
+                return withA(C_NAVY_BG, Math.min(a + 0x40, 0xFF));
+            }
+            float[] hsv = hsv(rgb);
+            if (hsv[2] >= 0.70f && hsv[1] < 0.25f) {
+                // translucent white -> translucent dark
+                return withA(C_PAGE_BLACK, Math.min(a, 0xCC));
+            }
+            return argb;
+        }
+
+        switch (rgb) {
+            case 0xFFFFFF:
+            case 0xFEFEFE:
+            case 0xFDFDFD:
+                return withA(C_PAGE, a);
+            case 0xF3F2F6:
+            case 0xF3F8FA:
+            case 0xF5F5F5:
+            case 0xFAFAFA:
+                return withA(C_SURFACE_2, a);
+            case 0xE5E4E9:
+            case 0xE4E4E9:
+            case 0xE0E0E0:
+            case 0xCCCCCC:
+            case 0xD0D0D0:
+                return withA(C_ELEV, a);
+            case 0x020048:
+                return withA(C_NAVY_BG, a);
+            case 0x1D222E:
+                return withA(C_SURFACE_2, a);
+            case 0x2D3344:
+                return withA(C_LINE, a);
+            case 0x203D52:
+                return withA(0x213244, a);
+            case 0x000000:
+                return withA(C_PAGE_BLACK, a);
+            case 0x899ABD:
+                return withA(0x8296C6, a);
+            default:
+                break;
+        }
+
+        float[] hsv = hsv(rgb);
+        float s = hsv[1];
+        float v = hsv[2];
+        if (s >= 0.35f) {
+            if (hsv[0] >= 205f && hsv[0] <= 265f && v < 0.45f) {
+                // any very dark navy-ish surface
+                return withA(C_NAVY_BG, a);
+            }
+            return argb;
+        }
+        // neutral fallbacks
+        if (v >= 0.90f) {
+            return withA(C_PAGE, a);
+        }
+        if (v >= 0.78f) {
+            return withA(C_SURFACE, a);
+        }
+        if (v >= 0.55f) {
+            return withA(C_ELEV, a);
+        }
+        if (v >= 0.25f) {
+            return withA(C_LINE, a);
+        }
+        return withA(C_SURFACE_2, a);
+    }
+
+    /** Text colour mapping (pure). */
+    public static int mapTextColor(int argb) {
+        if (!isNight()) {
+            return argb;
+        }
+        int a = argb >>> 24;
+        if (a == 0) {
+            return argb;
+        }
+        int rgb = argb & 0x00FFFFFF;
+        int out;
+        int outA = a;
+        switch (rgb) {
+            case 0x020048:
+                out = C_TEXT;
+                outA = bump(a);
+                break;
+            case 0x000000:
+                out = 0xE3E8F4;
+                outA = bump(a);
+                break;
+            case 0x999999:
+                out = C_TEXT_DIM;
+                break;
+            case 0x626875:
+                out = 0x929CB2;
+                break;
+            case 0x2D3344:
+            case 0x1D222E:
+                out = C_TEXT_SOFT;
+                outA = bump(a);
+                break;
+            case 0x203D52:
+                out = 0xBFD3E8;
+                outA = bump(a);
+                break;
+            default:
+                out = fallbackText(rgb);
+                break;
+        }
+        return withA(out, outA);
+    }
+
+    private static int fallbackText(int rgb) {
+        float[] hsv = hsv(rgb);
+        float h = hsv[0];
+        float s = hsv[1];
+        float v = hsv[2];
+        if (s >= 0.35f) {
+            if (h >= 200f && h <= 265f && v < 0.45f) {
+                return 0xDCE4FF;
+            }
+            if (v < 0.40f) {
+                hsv[2] = 0.68f;
+                hsv[1] = Math.max(0.45f, s * 0.85f);
+                return Color.HSVToColor(hsv) & 0x00FFFFFF;
+            }
+            return rgb;
+        }
+        if (v >= 0.80f) {
+            return rgb;
+        }
+        if (v >= 0.55f) {
+            return 0xA7B0C4;
+        }
+        if (v >= 0.25f) {
+            return C_TEXT_SOFT;
+        }
+        return 0xE4E9F5;
+    }
+
+    private static float[] hsv(int rgb) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(0xFF000000 | (rgb & 0x00FFFFFF), hsv);
+        return hsv;
+    }
+
+    private static boolean isDark(int argb) {
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        double lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+        return lum < 0.5;
+    }
+
+    private static boolean isBrightAccent(int argb) {
+        if ((argb >>> 24) < 0x80) {
+            return false;
+        }
+        float[] hsv = hsv(argb & 0x00FFFFFF);
+        return hsv[2] >= 0.55f && hsv[1] >= 0.30f;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* background inspection                                             */
+    /* ---------------------------------------------------------------- */
+
+    private static Integer colorOf(Drawable d) {
+        if (d == null) {
+            return null;
+        }
+        try {
+            if (d instanceof ColorDrawable) {
+                return Integer.valueOf(((ColorDrawable) d).getColor());
+            }
+            if (d instanceof GradientDrawable) {
+                if (Build.VERSION.SDK_INT >= 24) {
+                    Method m = GradientDrawable.class.getMethod("getColor");
+                    Object r = m.invoke(d);
+                    if (r instanceof ColorStateList) {
+                        return Integer.valueOf(((ColorStateList) r).getDefaultColor());
+                    }
+                } else {
+                    Field f = GradientDrawable.class.getDeclaredField("mFillPaint");
+                    f.setAccessible(true);
+                    Object p = f.get(d);
+                    if (p instanceof android.graphics.Paint) {
+                        return Integer.valueOf(((android.graphics.Paint) p).getColor());
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return null;
+    }
+
+    private static int findBg(View v) {
+        View cur = v;
+        for (int i = 0; i < 2 && cur != null; i++) {
+            Integer c = colorOf(cur.getBackground());
+            if (c != null && (c.intValue() >>> 24) >= 0x60) {
+                return c.intValue();
+            }
+            ViewParent p = cur.getParent();
+            cur = (p instanceof View) ? (View) p : null;
+        }
+        return 0;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* view hooks (called from patched smali)                            */
+    /* ---------------------------------------------------------------- */
+
+    public static void setTextColor(TextView v, int color) {
+        if (v == null) {
+            return;
+        }
+        if (!isNight()) {
+            v.setTextColor(color);
+            return;
+        }
+        sOrigText.put(v, Integer.valueOf(color));
+        if (isBrightAccent(findBg(v))) {
+            v.setTextColor(isDark(color) ? C_DARK_ON_ACCENT : color);
+            return;
+        }
+        v.setTextColor(mapTextColor(color));
+    }
+
+    public static void setHintTextColor(TextView v, int color) {
+        if (v == null) {
+            return;
+        }
+        v.setHintTextColor(isNight() ? mapTextColor(color) : color);
+    }
+
+    public static void setBackgroundColor(View v, int color) {
+        if (v == null) {
+            return;
+        }
+        if (!isNight()) {
+            v.setBackgroundColor(color);
+            return;
+        }
+        int mapped = mapBg(color);
+        v.setBackgroundColor(mapped);
+        if (v instanceof TextView && isBrightAccent(mapped)) {
+            Integer orig = sOrigText.get(v);
+            if (orig != null && isDark(orig.intValue())) {
+                ((TextView) v).setTextColor(C_DARK_ON_ACCENT);
+            }
+        }
+    }
+
+    public static void setShapeColor(GradientDrawable d, int color) {
+        if (d == null) {
+            return;
+        }
+        d.setColor(isNight() ? mapBg(color) : color);
+    }
+
+    public static void setStroke(GradientDrawable d, int width, int color) {
+        if (d == null) {
+            return;
+        }
+        int c = color;
+        if (isNight()) {
+            int rgb = color & 0x00FFFFFF;
+            if (rgb == 0xCCCCCC || rgb == 0xFFFFFF || rgb == 0xFEFEFE) {
+                c = withA(0x39424F, color >>> 24);
+            } else {
+                c = mapBg(color);
+            }
+        }
+        d.setStroke(width, c);
+    }
+
+    /**
+     * Dark adaptation for server-rendered HTML pages shown in WebViews.
+     * Called from patched WebViewClient.onPageFinished implementations.
+     */
+    public static void darkenWebView(WebView web) {
+        if (web == null || !isNight()) {
+            return;
+        }
+        try {
+            web.setBackgroundColor(C_PAGE);
+            WebSettings s = web.getSettings();
+            if (s != null) {
+                s.setJavaScriptEnabled(true);
+            }
+            String js = "(function(){try{"
+                    + "var st=document.createElement('style');"
+                    + "st.id='bee-dark';"
+                    + "st.innerHTML='html{background:#101319 !important;filter:invert(0.93) hue-rotate(180deg) !important;} "
+                    + "img,video,picture,canvas,iframe,svg,embed,object{filter:invert(1) hue-rotate(180deg) !important;}';"
+                    + "(document.head||document.documentElement).appendChild(st);"
+                    + "}catch(e){}})();";
+            web.evaluateJavascript(js, null);
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+}

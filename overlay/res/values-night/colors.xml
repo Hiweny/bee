@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- dark surface used by the CardView based list items -->
+    <color name="cardview_light_background">#ff181c25</color>
+    <color name="cardview_dark_background">#ff181c25</color>
+    <color name="colorPing">#ff3ddc97</color>
+    <color name="fab_orange_dark">#ffffb357</color>
+</resources>

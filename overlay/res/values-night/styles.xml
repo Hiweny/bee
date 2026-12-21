@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@style/Theme.AppCompat">
+        <item name="android:windowBackground">#ff0f1218</item>
+    </style>
+    <style name="AppTheme.NoActionBar" parent="@style/AppTheme">
+        <item name="android:statusBarColor">#ff0f1218</item>
+        <item name="android:navigationBarColor">#ff0f1218</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#ff0f1218</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+    <style name="Theme.AppCompat.Light.NoActionBar" parent="@style/Theme.AppCompat.NoActionBar">
+        <item name="android:statusBarColor">#ff0f1218</item>
+        <item name="android:navigationBarColor">#ff0f1218</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#ff0f1218</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+    <style name="Theme.AppCompat.Light" parent="@style/Theme.AppCompat" />
+    <style name="Theme.AppCompat.Light.DarkActionBar" parent="@style/Theme.AppCompat" />
+    <style name="AppTheme.PopupOverlay" parent="@style/ThemeOverlay.AppCompat.Dark" />
+    <style name="SplashTheme" parent="@style/Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_bg</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">false</item>
+    </style>
+</resources>
