@@ -188,9 +188,9 @@ def patch_base_activity():
 
     move-result-object v0
 
-    # keep the system night mode (and fixed-px defaults) when the original code
-    # used to call Configuration.setToDefaults()/updateConfiguration()
-    invoke-static {v0}, Lcom/bee/dark/BeeTheme;->fixConfig(Landroid/content/res/Resources;)V
+    # keep the system night mode + fixed-px defaults (original used setToDefaults),
+    # and on wide screens letterbox the fixed-percentage layout to a centred column
+    invoke-static {v0, p0}, Lcom/bee/dark/BeeTheme;->fixConfig(Landroid/content/res/Resources;Landroid/content/Context;)V
 
     return-object v0
 .end method"""
@@ -375,6 +375,42 @@ def patch_promo_texts():
                         f.write(out)
 
 
+def patch_tab_icons_down():
+    """Dark mode paints an opaque status bar over the edge-to-edge content, which
+    clipped the top of the four top-bar buttons. Move them down a little
+    (top margin coefficient 0.05 -> 0.062 of the height)."""
+    path = os.path.join(ROOT, "smali/com/honeybee/mf1764136383/ui/MainActivity.smali")
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+    start = content.find(".method public final tab_init()V")
+    end = content.find(".end method", start)
+    if start < 0 or end < 0:
+        raise SystemExit("tab_init not found")
+    block = content[start:end]
+    old = "const-wide v14, 0x3fa999999999999aL    # 0.05"
+    new = "const-wide v14, 0x3fafbe76c8b43958L    # 0.062"
+    if old not in block:
+        raise SystemExit("tab_init top margin constant not found")
+    block = block.replace(old, new, 1)
+    content = content[:start] + block + content[end:]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    bump("tab icons down")
+
+
+def patch_hero_animation():
+    """Replay the hero entrance animation each time the home activity resumes."""
+    path = os.path.join(ROOT, "smali/com/honeybee/mf1764136383/ui/MainActivity.smali")
+    ok = inject_method_entry(
+        path,
+        "public onResume()V",
+        ["    invoke-static {}, Lcom/bee/dark/BeeArt;->animateHero()V\n\n"],
+    )
+    if not ok:
+        raise SystemExit("MainActivity.onResume not found")
+    bump("hero animation hook")
+
+
 def main():
     for path in iter_smali():
         patch_colors(path)
@@ -384,6 +420,8 @@ def main():
     patch_webviews()
     patch_hero_background()
     patch_promo_texts()
+    patch_tab_icons_down()
+    patch_hero_animation()
     print("smali patch stats:", stats)
 
 

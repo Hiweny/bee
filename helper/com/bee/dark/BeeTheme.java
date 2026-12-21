@@ -1,15 +1,23 @@
 package com.bee.dark;
 
+import android.app.Activity;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewParent;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.TextView;
@@ -59,9 +67,11 @@ public final class BeeTheme {
     /**
      * Replacement body for BaseActivity.getResources(): the original app reset the
      * whole resource configuration to defaults (which also forced day mode).
-     * We keep that behaviour (fixed px design) but preserve the system night bit.
+     * We keep that behaviour (fixed px design) but preserve the system night bit,
+     * and on wide windows (tablets / foldables / split screen) render the phone
+     * layout as a centred 480dp column so the fixed-percentage UI does not blow up.
      */
-    public static void fixConfig(Resources res) {
+    public static void fixConfig(Resources res, Context ctx) {
         try {
             Configuration cur = res.getConfiguration();
             int mode = cur.uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -71,12 +81,137 @@ public final class BeeTheme {
             Configuration def = new Configuration();
             def.setToDefaults();
             def.uiMode = (def.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | mode;
-            res.updateConfiguration(def, res.getDisplayMetrics());
+
+            DisplayMetrics dm = null;
+            boolean compat = false;
+            int offsetX = 0;
+            try {
+                float density = res.getDisplayMetrics().density;
+                int[] real = null;
+                if (ctx != null) {
+                    synchronized (sWinSize) {
+                        real = sWinSize.get(ctx);
+                    }
+                    if (real == null) {
+                        real = windowContentSize(ctx);
+                        if (real != null) {
+                            synchronized (sWinSize) {
+                                sWinSize.put(ctx, real);
+                            }
+                        }
+                    }
+                }
+                if (ctx != null && real != null && density > 0f) {
+                    float wDp = real[0] / density;
+                    if (wDp >= 600f) {
+                        compat = true;
+                        int colWdp = 480;
+                        int colWpx = (int) (colWdp * density);
+                        if (colWpx > real[0]) {
+                            colWpx = real[0];
+                        }
+                        DisplayMetrics m = new DisplayMetrics();
+                        m.setTo(res.getDisplayMetrics());
+                        m.widthPixels = colWpx;
+                        m.heightPixels = real[1];
+                        dm = m;
+                        def.screenWidthDp = colWdp;
+                        def.screenHeightDp = (int) (real[1] / density);
+                        def.smallestScreenWidthDp = Math.min(colWdp, def.screenHeightDp);
+                        def.orientation = colWpx > real[1] ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
+                        offsetX = (real[0] - colWpx) / 2;
+                    }
+                }
+            } catch (Throwable t) {
+                dm = null;
+                compat = false;
+            }
+            if (dm == null) {
+                dm = res.getDisplayMetrics();
+            }
+            res.updateConfiguration(def, dm);
+            if (compat && ctx instanceof Activity) {
+                applyContentOffset((Activity) ctx, offsetX);
+            }
         } catch (Throwable t) {
             try {
                 sNight = sysNight() ? 1 : 2;
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    private static final WeakHashMap<Context, int[]> sWinSize = new WeakHashMap<Context, int[]>();
+
+    private static int[] windowContentSize(Context ctx) {
+        try {
+            WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+            if (wm == null) {
+                return null;
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowMetrics wmet = wm.getCurrentWindowMetrics();
+                if (wmet != null) {
+                    Rect b = wmet.getBounds();
+                    WindowInsets wi = wmet.getWindowInsets();
+                    Insets ins = wi.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
+                    int w = b.width() - ins.left - ins.right;
+                    int h = b.height() - ins.top - ins.bottom;
+                    if (w > 0 && h > 0) {
+                        return new int[]{w, h};
+                    }
+                }
+            }
+            DisplayMetrics rm = new DisplayMetrics();
+            wm.getDefaultDisplay().getRealMetrics(rm);
+            if (rm.widthPixels > 0 && rm.heightPixels > 0) {
+                return new int[]{rm.widthPixels, rm.heightPixels};
+            }
+        } catch (Throwable t) {
+            // fall through
+        }
+        try {
+            DisplayMetrics sm = Resources.getSystem().getDisplayMetrics();
+            return new int[]{sm.widthPixels, sm.heightPixels};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static final WeakHashMap<View, Integer> sAppliedOff = new WeakHashMap<View, Integer>();
+
+    private static void applyContentOffset(final Activity act, final int offX) {
+        try {
+            View content = act.findViewById(android.R.id.content);
+            if (content != null) {
+                synchronized (sAppliedOff) {
+                    Integer prev = sAppliedOff.get(content);
+                    if (prev == null || prev.intValue() != offX) {
+                        content.setTranslationX(offX);
+                        sAppliedOff.put(content, Integer.valueOf(offX));
+                    }
+                }
+                return;
+            }
+            View decor = act.getWindow() != null ? act.getWindow().getDecorView() : null;
+            if (decor != null) {
+                decor.post(new Runnable() {
+                    public void run() {
+                        try {
+                            View c = act.findViewById(android.R.id.content);
+                            if (c != null) {
+                                c.setTranslationX(offX);
+                                synchronized (sAppliedOff) {
+                                    sAppliedOff.put(c, Integer.valueOf(offX));
+                                }
+                            }
+                        } catch (Throwable t) {
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            // ignore
         }
     }
 
@@ -344,7 +479,9 @@ public final class BeeTheme {
             v.setTextColor(color);
             return;
         }
-        sOrigText.put(v, Integer.valueOf(color));
+        synchronized (sOrigText) {
+            sOrigText.put(v, Integer.valueOf(color));
+        }
         if (isBrightAccent(findBg(v))) {
             v.setTextColor(isDark(color) ? C_DARK_ON_ACCENT : color);
             return;
@@ -370,7 +507,10 @@ public final class BeeTheme {
         int mapped = mapBg(color);
         v.setBackgroundColor(mapped);
         if (v instanceof TextView && isBrightAccent(mapped)) {
-            Integer orig = sOrigText.get(v);
+            Integer orig;
+            synchronized (sOrigText) {
+                orig = sOrigText.get(v);
+            }
             if (orig != null && isDark(orig.intValue())) {
                 ((TextView) v).setTextColor(C_DARK_ON_ACCENT);
             }

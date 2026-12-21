@@ -1,19 +1,26 @@
 package com.bee.dark;
 
 import android.content.Context;
-import android.graphics.drawable.Drawable;
+import android.content.res.Resources;
+import android.graphics.drawable.GradientDrawable;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
+import java.lang.ref.WeakReference;
+
 /**
- * Replaces the main-page bee logo image with the full-body character artwork
- * (drawable/bee_bg.png in light mode, drawable-night/bee_bg.png in dark mode),
- * centred above the power switch so her body takes the old logo's spot.
+ * Main-page hero: the transparent full-body illustration becomes the page
+ * background (spanning top bar -> node-selection divider), its head sits in the
+ * empty band between the top tabs and the power switch. A vertical gradient
+ * scrim keeps the foreground controls readable over the lower part of the art.
  */
 public final class BeeArt {
+
+    private static WeakReference<ImageView> sHero = new WeakReference<ImageView>(null);
 
     private BeeArt() {
     }
@@ -26,31 +33,85 @@ public final class BeeArt {
             if (v instanceof ImageView) {
                 ImageView iv = (ImageView) v;
                 Context ctx = iv.getContext();
-                int id = ctx.getResources().getIdentifier("bee_bg", "drawable", ctx.getPackageName());
+                Resources res = ctx.getResources();
+                DisplayMetrics dm = res.getDisplayMetrics();
+                int w = dm.widthPixels;
+                int h = dm.heightPixels;
+
+                int id = res.getIdentifier("bee_bg", "drawable", ctx.getPackageName());
                 iv.setBackgroundResource(0);
                 if (id != 0) {
                     iv.setImageResource(id);
-                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 } else {
                     iv.setImageResource(0);
                 }
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 iv.setPadding(0, 0, 0, 0);
-                DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-                int sh = dm.heightPixels;
                 if (lp != null) {
-                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                    lp.height = (int) (sh * 0.225f);
+                    lp.width = w;
+                    lp.height = (int) (h * 0.735f);
                     if (lp instanceof FrameLayout.LayoutParams) {
                         FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) lp;
                         flp.leftMargin = 0;
-                        flp.topMargin = (int) (sh * 0.125f);
-                        flp.gravity = -1; // default top|start
+                        flp.topMargin = (int) (h * 0.085f);
+                        flp.gravity = -1;
                     }
                 }
+                parent.addView(v, lp);
+
+                // gradient scrim: art stays vivid around the head, fades behind controls
+                try {
+                    int[] colors;
+                    if (BeeTheme.isNight()) {
+                        colors = new int[]{0x00080E20, 0x00080E20, 0x55080E20, 0xE6080E20, 0xF4080E20, 0xFA080E20};
+                    } else {
+                        colors = new int[]{0x00FEFEFE, 0x00FEFEFE, 0x33FEFEFE, 0xA8FEFEFE, 0xE6FEFEFE, 0xF5FEFEFE};
+                    }
+                    View scrim = new View(ctx);
+                    scrim.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors));
+                    parent.addView(scrim, new FrameLayout.LayoutParams(w, h));
+                } catch (Throwable t) {
+                    // scrim optional
+                }
+
+                // initial state for the entrance animation (started from onResume)
+                sHero = new WeakReference<ImageView>(iv);
+                iv.setAlpha(0f);
+                iv.setTranslationY(h * 0.045f);
+                iv.setScaleX(0.97f);
+                iv.setScaleY(0.97f);
+                return;
             }
         } catch (Throwable t) {
-            // fall through: add the view as-is
+            // fall through
         }
         parent.addView(v, lp);
+    }
+
+    /** Entrance animation, replayed whenever the home activity resumes. */
+    public static void animateHero() {
+        try {
+            ImageView iv = sHero != null ? sHero.get() : null;
+            if (iv == null) {
+                return;
+            }
+            iv.animate().cancel();
+            float h = iv.getResources().getDisplayMetrics().heightPixels;
+            iv.setAlpha(0f);
+            iv.setTranslationY(h * 0.048f);
+            iv.setScaleX(0.965f);
+            iv.setScaleY(0.965f);
+            iv.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(60L)
+                    .setDuration(680L)
+                    .setInterpolator(new DecelerateInterpolator(1.7f))
+                    .start();
+        } catch (Throwable t) {
+            // ignore
+        }
     }
 }

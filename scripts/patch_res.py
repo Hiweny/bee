@@ -34,17 +34,34 @@ def patch_strings():
     print("strings patched in files:", changed)
 
 
+def patch_styles():
+    """Light window background matches the page colour (#FEFEFE) so the letterboxed
+    side bands on tablets blend with the UI column."""
+    p = os.path.join(ROOT, "res", "values", "styles.xml")
+    s = open(p, "r", encoding="utf-8").read()
+    if 'android:windowBackground' in s.split('<style name="AppTheme.NoActionBar"', 1)[1].split('</style>', 1)[0]:
+        return
+    old = '<style name="AppTheme.NoActionBar" parent="@style/AppTheme">\n        <item name="android:statusBarColor">@android:color/transparent</item>'
+    new = '<style name="AppTheme.NoActionBar" parent="@style/AppTheme">\n        <item name="android:windowBackground">#fffefefe</item>\n        <item name="android:statusBarColor">@android:color/transparent</item>'
+    if old not in s:
+        raise SystemExit("AppTheme.NoActionBar style block not found")
+    s = s.replace(old, new, 1)
+    open(p, "w", encoding="utf-8").write(s)
+    print("styles windowBackground patched")
+
+
 def patch_yml():
     p = os.path.join(ROOT, "apktool.yml")
     s = open(p, "r", encoding="utf-8").read()
-    s = re.sub(r"(versionCode:\s*).*", r"\g<1>1766136385", s, count=1)
-    s = re.sub(r"(versionName:\s*).*", r"\g<1>4.17641.36383-bee.3", s, count=1)
+    s = re.sub(r"(versionCode:\s*).*", r"\g<1>1766136386", s, count=1)
+    s = re.sub(r"(versionName:\s*).*", r"\g<1>4.17641.36383-bee.4", s, count=1)
     open(p, "w", encoding="utf-8").write(s)
 
 
 def main():
     patch_manifest()
     patch_strings()
+    patch_styles()
     patch_yml()
 
 
