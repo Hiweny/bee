@@ -63,12 +63,17 @@ public final class BeeArt {
                 try {
                     int[] colors;
                     if (BeeTheme.isNight()) {
-                        colors = new int[]{0x00080E20, 0x00080E20, 0x55080E20, 0xE6080E20, 0xF4080E20, 0xFA080E20};
+                        colors = new int[]{0x00080E20, 0x00080E20, 0x1F080E20, 0x85080E20, 0xC8080E20, 0xDC080E20, 0xE6080E20};
                     } else {
-                        colors = new int[]{0x00FEFEFE, 0x00FEFEFE, 0x33FEFEFE, 0xA8FEFEFE, 0xE6FEFEFE, 0xF5FEFEFE};
+                        colors = new int[]{0x00FEFEFE, 0x00FEFEFE, 0x1AFEFEFE, 0x70FEFEFE, 0xB0FEFEFE, 0xC8FEFEFE, 0xD8FEFEFE};
+                    }
+                    float[] stops = new float[]{0f, 0.30f, 0.38f, 0.48f, 0.58f, 0.75f, 1f};
+                    GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
+                    if (android.os.Build.VERSION.SDK_INT >= 24) {
+                        gd.setColors(colors, stops);
                     }
                     View scrim = new View(ctx);
-                    scrim.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors));
+                    scrim.setBackgroundDrawable(gd);
                     parent.addView(scrim, new FrameLayout.LayoutParams(w, h));
                 } catch (Throwable t) {
                     // scrim optional
