@@ -411,6 +411,30 @@ def patch_hero_animation():
     bump("hero animation hook")
 
 
+def patch_home_layout():
+    """Call BeeArt.tuneHome(this) at the end of MainActivity.layout_init(): hides
+    the connection banners, shrinks the toggle into the bottom-right of the art
+    and moves the expiry label under it."""
+    path = os.path.join(ROOT, "smali/com/honeybee/mf1764136383/ui/MainActivity.smali")
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+    start = content.find(".method public final layout_init()V")
+    if start < 0:
+        raise SystemExit("layout_init not found")
+    end = content.find(".end method", start)
+    block = content[start:end]
+    idx = block.rfind("    return-void")
+    if idx < 0:
+        raise SystemExit("layout_init return not found")
+    block = (block[:idx]
+             + "    invoke-static/range {p0 .. p0}, Lcom/bee/dark/BeeArt;->tuneHome(Landroid/app/Activity;)V\n\n"
+             + block[idx:])
+    content = content[:start] + block + content[end:]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    bump("home controls tuned")
+
+
 def main():
     for path in iter_smali():
         patch_colors(path)
@@ -422,6 +446,7 @@ def main():
     patch_promo_texts()
     patch_tab_icons_down()
     patch_hero_animation()
+    patch_home_layout()
     print("smali patch stats:", stats)
 
 

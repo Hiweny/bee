@@ -477,43 +477,16 @@ public final class BeeTheme {
         }
         if (!isNight()) {
             v.setTextColor(color);
-            applyHeroShadow(v, color);
             return;
         }
         synchronized (sOrigText) {
             sOrigText.put(v, Integer.valueOf(color));
         }
         if (isBrightAccent(findBg(v))) {
-            int c = isDark(color) ? C_DARK_ON_ACCENT : color;
-            v.setTextColor(c);
-            applyHeroShadow(v, c);
+            v.setTextColor(isDark(color) ? C_DARK_ON_ACCENT : color);
             return;
         }
-        int mapped = mapTextColor(color);
-        v.setTextColor(mapped);
-        applyHeroShadow(v, mapped);
-    }
-
-    /** On the home page (illustration background) give foreground text a soft
-     *  contrast halo so it stays readable over the artwork. */
-    private static void applyHeroShadow(TextView v, int finalColor) {
-        try {
-            Context ctx = v.getContext();
-            if (ctx == null || ctx.getClass() == null) {
-                return;
-            }
-            String cn = ctx.getClass().getName();
-            if (cn == null || !cn.endsWith(".MainActivity")) {
-                return;
-            }
-            boolean night = isNight();
-            if (night == isDark(finalColor)) {
-                return; // dark text on an accent button / white text on dark button
-            }
-            float d = v.getResources().getDisplayMetrics().density;
-            v.setShadowLayer(2.6f * d, 0f, 1.0f * d, night ? 0xD9000000 : 0xCCFFFFFF);
-        } catch (Throwable t) {
-        }
+        v.setTextColor(mapTextColor(color));
     }
 
     public static void setHintTextColor(TextView v, int color) {

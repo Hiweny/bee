@@ -42,8 +42,9 @@ def head_square():
     w, h = im.size
     if (w, h) != (768, 768):
         im = im.resize((768, 768), Image.LANCZOS)
-    # measured face centre around (394, 340); crop 680x680 around it
-    return im.crop((54, 0, 734, 680))
+    # measured face centre (394, 340): same centre, tighter crop (was 680px)
+    # so the portrait fills the icon slightly more without shifting the face
+    return im.crop((94, 40, 694, 640))
 
 
 def make_icons():
