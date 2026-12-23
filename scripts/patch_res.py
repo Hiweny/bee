@@ -53,8 +53,8 @@ def patch_styles():
 def patch_yml():
     p = os.path.join(ROOT, "apktool.yml")
     s = open(p, "r", encoding="utf-8").read()
-    s = re.sub(r"(versionCode:\s*).*", r"\g<1>1766136388", s, count=1)
-    s = re.sub(r"(versionName:\s*).*", r"\g<1>4.17641.36383-bee.6", s, count=1)
+    s = re.sub(r"(versionCode:\s*).*", r"\g<1>1766136389", s, count=1)
+    s = re.sub(r"(versionName:\s*).*", r"\g<1>4.17641.36383-bee.7", s, count=1)
     open(p, "w", encoding="utf-8").write(s)
 
 

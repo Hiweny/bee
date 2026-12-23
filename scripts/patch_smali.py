@@ -65,6 +65,9 @@ INVOKE_RE = re.compile(
 SHAPE_RE = re.compile(
     r"^(\s*)invoke-virtual \{([vp]\d+), ([vp]\d+)\}, Landroid/graphics/drawable/GradientDrawable;->setColor\(I\)V\s*$"
 )
+SIZE_RE = re.compile(
+    r"^(\s*)invoke-virtual \{([vp]\d+), ([vp]\d+)\}, L([\w/$]+);->setTextSize\(F\)V\s*$"
+)
 STROKE_RE = re.compile(
     r"^(\s*)invoke-virtual \{([vp]\d+), ([vp]\d+), ([vp]\d+)\}, Landroid/graphics/drawable/GradientDrawable;->setStroke\(II\)V\s*$"
 )
@@ -128,6 +131,18 @@ def patch_colors(path):
             bump("GradientDrawable.setStroke")
             changed = True
             continue
+        m = SIZE_RE.match(line)
+        if m:
+            indent, r1, r2, owner = m.groups()
+            sn = simple_name(owner)
+            if sn in TEXT_OWNERS:
+                out.append(
+                    "%sinvoke-static {%s, %s}, Lcom/bee/dark/BeeTheme;->setTextSize(Landroid/widget/TextView;F)V\n"
+                    % (indent, r1, r2)
+                )
+                bump("setTextSize")
+                changed = True
+                continue
         out.append(line)
     if changed:
         with open(path, "w", encoding="utf-8") as f:
@@ -404,7 +419,8 @@ def patch_hero_animation():
     ok = inject_method_entry(
         path,
         "public onResume()V",
-        ["    invoke-static {}, Lcom/bee/dark/BeeArt;->animateHero()V\n\n"],
+        ["    invoke-static/range {p0 .. p0}, Lcom/bee/dark/BeeArt;->tuneHome(Landroid/app/Activity;)V\n\n",
+         "    invoke-static {}, Lcom/bee/dark/BeeArt;->animateHero()V\n\n"],
     )
     if not ok:
         raise SystemExit("MainActivity.onResume not found")

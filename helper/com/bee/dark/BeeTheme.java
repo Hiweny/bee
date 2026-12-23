@@ -71,13 +71,9 @@ public final class BeeTheme {
     /**
      * Replacement body for BaseActivity.getResources(): the original app reset the
      * whole resource configuration to defaults (which also forced day mode).
-     * We keep that behaviour (fixed px design) but preserve the system night bit.
-     *
-     * Wide windows (tablets / foldables / split screen) get a phone-proportioned
-     * canvas: the virtual display metrics are narrowed to the canvas width and the
-     * activity content view is actually resized and centred so that "match_parent"
-     * roots agree with the virtual width. The window background fills the side
-     * bands, and the same logic works in both orientations.
+     * We keep that exact behaviour (fixed px design) and only preserve the system
+     * night bit. No display-metrics overrides are made, so tablets behave like
+     * normal devices and never get a corrupted Resources state.
      */
     public static void fixConfig(Resources res, Context ctx) {
         try {
@@ -89,65 +85,7 @@ public final class BeeTheme {
             Configuration def = new Configuration();
             def.setToDefaults();
             def.uiMode = (def.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | mode;
-
-            DisplayMetrics dm = null;
-            int canvasW = 0;
-            try {
-                float density = res.getDisplayMetrics().density;
-                int[] real = null;
-                if (ctx != null) {
-                    synchronized (sWinSize) {
-                        real = sWinSize.get(ctx);
-                    }
-                    if (real == null) {
-                        real = windowContentSize(ctx);
-                        if (real != null) {
-                            synchronized (sWinSize) {
-                                sWinSize.put(ctx, real);
-                            }
-                        }
-                    }
-                }
-                if (ctx != null && real != null && density > 0f && ctx instanceof Activity) {
-                    float wDp = real[0] / density;
-                    float hDp = real[1] / density;
-                    // only wide, tablet-like windows (a phone in landscape is too short)
-                    if (wDp >= 600f && hDp >= 480f) {
-                        // phone-like canvas: width follows height at ~0.52 aspect
-                        int colWdp = Math.round(hDp * 0.52f);
-                        int maxWdp = Math.round(wDp);
-                        if (colWdp > maxWdp) {
-                            colWdp = maxWdp;
-                        }
-                        if (colWdp < 320) {
-                            colWdp = 320;
-                        }
-                        int colWpx = Math.min(real[0], (int) (colWdp * density));
-                        if (colWpx < real[0]) {
-                            DisplayMetrics m = new DisplayMetrics();
-                            m.setTo(res.getDisplayMetrics());
-                            m.widthPixels = colWpx;
-                            m.heightPixels = real[1];
-                            dm = m;
-                            canvasW = colWpx;
-                            def.screenWidthDp = colWdp;
-                            def.screenHeightDp = Math.max(1, Math.round(hDp));
-                            def.smallestScreenWidthDp = Math.min(320, colWdp);
-                            def.orientation = Configuration.ORIENTATION_PORTRAIT;
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                dm = null;
-                canvasW = 0;
-            }
-            if (dm == null) {
-                dm = res.getDisplayMetrics();
-            }
-            res.updateConfiguration(def, dm);
-            if (canvasW > 0 && ctx instanceof Activity) {
-                applyCanvas((Activity) ctx, canvasW);
-            }
+            res.updateConfiguration(def, res.getDisplayMetrics());
         } catch (Throwable t) {
             try {
                 sNight = sysNight() ? 1 : 2;
@@ -156,117 +94,30 @@ public final class BeeTheme {
         }
     }
 
-    private static final WeakHashMap<Context, int[]> sWinSize = new WeakHashMap<Context, int[]>();
-
-    private static int[] windowContentSize(Context ctx) {
-        try {
-            WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
-            if (wm == null) {
-                return null;
-            }
-            if (Build.VERSION.SDK_INT >= 30) {
-                WindowMetrics wmet = wm.getCurrentWindowMetrics();
-                if (wmet != null) {
-                    Rect b = wmet.getBounds();
-                    WindowInsets wi = wmet.getWindowInsets();
-                    Insets ins = wi.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
-                    int w = b.width() - ins.left - ins.right;
-                    int h = b.height() - ins.top - ins.bottom;
-                    if (w > 0 && h > 0) {
-                        return new int[]{w, h};
-                    }
-                }
-            }
-            DisplayMetrics rm = new DisplayMetrics();
-            wm.getDefaultDisplay().getRealMetrics(rm);
-            if (rm.widthPixels > 0 && rm.heightPixels > 0) {
-                return new int[]{rm.widthPixels, rm.heightPixels};
-            }
-        } catch (Throwable t) {
-            // fall through
-        }
-        try {
-            DisplayMetrics sm = Resources.getSystem().getDisplayMetrics();
-            return new int[]{sm.widthPixels, sm.heightPixels};
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static final WeakHashMap<View, int[]> sAppliedCanvas = new WeakHashMap<View, int[]>();
-
     /**
-     * Constrain the activity content to the virtual canvas width and centre it.
-     * Uses horizontal padding on android.R.id.content (whose parent can be a
-     * FrameLayout or a LinearLayout depending on the theme) so every
-     * match_parent root inside the activity measures to the canvas width, while
-     * the window background fills the side bands.
+     * Replacement for TextView.setTextSize(float) in the patched smali: on wide
+     * tablet screens the original width-relative font sizes explode, so scale
+     * them back to phone proportions. Phones are untouched.
      */
-    private static void applyCanvas(final Activity act, final int canvasWpx) {
+    public static void setTextSize(TextView v, float size) {
+        if (v == null) {
+            return;
+        }
         try {
-            if (Looper.myLooper() != Looper.getMainLooper()) {
-                act.runOnUiThread(new Runnable() {
-                    public void run() {
-                        applyCanvas(act, canvasWpx);
-                    }
-                });
-                return;
-            }
-            if (act.getWindow() == null) {
-                return;
-            }
-            View decor = act.getWindow().getDecorView();
-            if (decor == null) {
-                return;
-            }
-            final View content = decor.findViewById(android.R.id.content);
-            if (content == null) {
-                return;
-            }
-            int fullW = content.getWidth();
-            if (fullW <= 0) {
-                // not laid out yet: retry once the content view has a size
-                if (!sPendingCanvas.containsKey(content)) {
-                    sPendingCanvas.put(content, Boolean.TRUE);
-                    content.post(new Runnable() {
-                        public void run() {
-                            synchronized (sPendingCanvas) {
-                                sPendingCanvas.remove(content);
-                            }
-                            applyCanvas(act, canvasWpx);
-                        }
-                    });
-                }
-                return;
-            }
-            int pad = (fullW - canvasWpx) / 2;
-            if (pad < 0) {
-                pad = 0;
-            }
-            int curL = content.getPaddingLeft();
-            int curR = content.getPaddingRight();
-            boolean changed = false;
-            synchronized (sAppliedCanvas) {
-                int[] prev = sAppliedCanvas.get(content);
-                if (prev == null || prev[0] != canvasWpx || prev[1] != fullW) {
-                    content.setTranslationX(0f);
-                    if (curL != pad || curR != pad) {
-                        content.setPadding(pad, content.getPaddingTop(), pad, content.getPaddingBottom());
-                    }
-                    sAppliedCanvas.put(content, new int[]{canvasWpx, fullW, pad});
-                    changed = true;
-                }
-            }
-            if (!changed && (curL != pad || curR != pad)) {
-                content.setPadding(pad, content.getPaddingTop(), pad, content.getPaddingBottom());
+            DisplayMetrics dm = v.getResources().getDisplayMetrics();
+            float wDp = dm.widthPixels / dm.density;
+            if (wDp > 600f && size > 0f) {
+                size = size * (420f / wDp);
             }
         } catch (Throwable t) {
-            // best effort
+            // keep original size
+        }
+        try {
+            v.setTextSize(size);
+        } catch (Throwable t) {
+            // ignore
         }
     }
-
-    private static final java.util.WeakHashMap<View, Boolean> sPendingCanvas =
-            new java.util.WeakHashMap<View, Boolean>();
 
     /* ---------------------------------------------------------------- */
     /* palette                                                           */
