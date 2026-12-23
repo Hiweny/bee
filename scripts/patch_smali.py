@@ -189,7 +189,7 @@ def patch_base_activity():
     move-result-object v0
 
     # keep the system night mode + fixed-px defaults (original used setToDefaults),
-    # and on wide screens letterbox the fixed-percentage layout to a centred column
+    # and on wide tablet windows size the content to a centred phone-proportion canvas
     invoke-static {v0, p0}, Lcom/bee/dark/BeeTheme;->fixConfig(Landroid/content/res/Resources;Landroid/content/Context;)V
 
     return-object v0

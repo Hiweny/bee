@@ -12,14 +12,18 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Looper;
 import android.util.DisplayMetrics;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import java.lang.reflect.Field;
@@ -67,9 +71,13 @@ public final class BeeTheme {
     /**
      * Replacement body for BaseActivity.getResources(): the original app reset the
      * whole resource configuration to defaults (which also forced day mode).
-     * We keep that behaviour (fixed px design) but preserve the system night bit,
-     * and on wide windows (tablets / foldables / split screen) render the phone
-     * layout as a centred 480dp column so the fixed-percentage UI does not blow up.
+     * We keep that behaviour (fixed px design) but preserve the system night bit.
+     *
+     * Wide windows (tablets / foldables / split screen) get a phone-proportioned
+     * canvas: the virtual display metrics are narrowed to the canvas width and the
+     * activity content view is actually resized and centred so that "match_parent"
+     * roots agree with the virtual width. The window background fills the side
+     * bands, and the same logic works in both orientations.
      */
     public static void fixConfig(Resources res, Context ctx) {
         try {
@@ -83,8 +91,7 @@ public final class BeeTheme {
             def.uiMode = (def.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | mode;
 
             DisplayMetrics dm = null;
-            boolean compat = false;
-            int offsetX = 0;
+            int canvasW = 0;
             try {
                 float density = res.getDisplayMetrics().density;
                 int[] real = null;
@@ -101,37 +108,45 @@ public final class BeeTheme {
                         }
                     }
                 }
-                if (ctx != null && real != null && density > 0f) {
+                if (ctx != null && real != null && density > 0f && ctx instanceof Activity) {
                     float wDp = real[0] / density;
-                    if (wDp >= 600f) {
-                        compat = true;
-                        int colWdp = 480;
-                        int colWpx = (int) (colWdp * density);
-                        if (colWpx > real[0]) {
-                            colWpx = real[0];
+                    float hDp = real[1] / density;
+                    // only wide, tablet-like windows (a phone in landscape is too short)
+                    if (wDp >= 600f && hDp >= 480f) {
+                        // phone-like canvas: width follows height at ~0.52 aspect
+                        int colWdp = Math.round(hDp * 0.52f);
+                        int maxWdp = Math.round(wDp);
+                        if (colWdp > maxWdp) {
+                            colWdp = maxWdp;
                         }
-                        DisplayMetrics m = new DisplayMetrics();
-                        m.setTo(res.getDisplayMetrics());
-                        m.widthPixels = colWpx;
-                        m.heightPixels = real[1];
-                        dm = m;
-                        def.screenWidthDp = colWdp;
-                        def.screenHeightDp = (int) (real[1] / density);
-                        def.smallestScreenWidthDp = Math.min(colWdp, def.screenHeightDp);
-                        def.orientation = colWpx > real[1] ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
-                        offsetX = (real[0] - colWpx) / 2;
+                        if (colWdp < 320) {
+                            colWdp = 320;
+                        }
+                        int colWpx = Math.min(real[0], (int) (colWdp * density));
+                        if (colWpx < real[0]) {
+                            DisplayMetrics m = new DisplayMetrics();
+                            m.setTo(res.getDisplayMetrics());
+                            m.widthPixels = colWpx;
+                            m.heightPixels = real[1];
+                            dm = m;
+                            canvasW = colWpx;
+                            def.screenWidthDp = colWdp;
+                            def.screenHeightDp = Math.max(1, Math.round(hDp));
+                            def.smallestScreenWidthDp = Math.min(320, colWdp);
+                            def.orientation = Configuration.ORIENTATION_PORTRAIT;
+                        }
                     }
                 }
             } catch (Throwable t) {
                 dm = null;
-                compat = false;
+                canvasW = 0;
             }
             if (dm == null) {
                 dm = res.getDisplayMetrics();
             }
             res.updateConfiguration(def, dm);
-            if (compat && ctx instanceof Activity) {
-                applyContentOffset((Activity) ctx, offsetX);
+            if (canvasW > 0 && ctx instanceof Activity) {
+                applyCanvas((Activity) ctx, canvasW);
             }
         } catch (Throwable t) {
             try {
@@ -178,42 +193,72 @@ public final class BeeTheme {
         }
     }
 
-    private static final WeakHashMap<View, Integer> sAppliedOff = new WeakHashMap<View, Integer>();
+    private static final WeakHashMap<View, int[]> sAppliedCanvas = new WeakHashMap<View, int[]>();
 
-    private static void applyContentOffset(final Activity act, final int offX) {
+    /**
+     * Constrain the activity content to the virtual canvas width and centre it.
+     * Uses horizontal padding on android.R.id.content (whose parent can be a
+     * FrameLayout or a LinearLayout depending on the theme) so every
+     * match_parent root inside the activity measures to the canvas width, while
+     * the window background fills the side bands.
+     */
+    private static void applyCanvas(final Activity act, final int canvasWpx) {
         try {
-            View content = act.findViewById(android.R.id.content);
-            if (content != null) {
-                synchronized (sAppliedOff) {
-                    Integer prev = sAppliedOff.get(content);
-                    if (prev == null || prev.intValue() != offX) {
-                        content.setTranslationX(offX);
-                        sAppliedOff.put(content, Integer.valueOf(offX));
-                    }
+            if (act.getWindow() == null) {
+                return;
+            }
+            View decor = act.getWindow().getDecorView();
+            if (decor == null) {
+                return;
+            }
+            final View content = decor.findViewById(android.R.id.content);
+            if (content == null) {
+                return;
+            }
+            int fullW = content.getWidth();
+            if (fullW <= 0) {
+                // not laid out yet: retry once the content view has a size
+                if (!sPendingCanvas.containsKey(content)) {
+                    sPendingCanvas.put(content, Boolean.TRUE);
+                    content.post(new Runnable() {
+                        public void run() {
+                            synchronized (sPendingCanvas) {
+                                sPendingCanvas.remove(content);
+                            }
+                            applyCanvas(act, canvasWpx);
+                        }
+                    });
                 }
                 return;
             }
-            View decor = act.getWindow() != null ? act.getWindow().getDecorView() : null;
-            if (decor != null) {
-                decor.post(new Runnable() {
-                    public void run() {
-                        try {
-                            View c = act.findViewById(android.R.id.content);
-                            if (c != null) {
-                                c.setTranslationX(offX);
-                                synchronized (sAppliedOff) {
-                                    sAppliedOff.put(c, Integer.valueOf(offX));
-                                }
-                            }
-                        } catch (Throwable t) {
-                        }
+            int pad = (fullW - canvasWpx) / 2;
+            if (pad < 0) {
+                pad = 0;
+            }
+            int curL = content.getPaddingLeft();
+            int curR = content.getPaddingRight();
+            boolean changed = false;
+            synchronized (sAppliedCanvas) {
+                int[] prev = sAppliedCanvas.get(content);
+                if (prev == null || prev[0] != canvasWpx || prev[1] != fullW) {
+                    content.setTranslationX(0f);
+                    if (curL != pad || curR != pad) {
+                        content.setPadding(pad, content.getPaddingTop(), pad, content.getPaddingBottom());
                     }
-                });
+                    sAppliedCanvas.put(content, new int[]{canvasWpx, fullW, pad});
+                    changed = true;
+                }
+            }
+            if (!changed && (curL != pad || curR != pad)) {
+                content.setPadding(pad, content.getPaddingTop(), pad, content.getPaddingBottom());
             }
         } catch (Throwable t) {
-            // ignore
+            // best effort
         }
     }
+
+    private static final java.util.WeakHashMap<View, Boolean> sPendingCanvas =
+            new java.util.WeakHashMap<View, Boolean>();
 
     /* ---------------------------------------------------------------- */
     /* palette                                                           */
