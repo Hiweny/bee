@@ -204,6 +204,14 @@ public final class BeeTheme {
      */
     private static void applyCanvas(final Activity act, final int canvasWpx) {
         try {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                act.runOnUiThread(new Runnable() {
+                    public void run() {
+                        applyCanvas(act, canvasWpx);
+                    }
+                });
+                return;
+            }
             if (act.getWindow() == null) {
                 return;
             }
