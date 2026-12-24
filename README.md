@@ -1,4 +1,16 @@
-# bee (modified build)
+# bee
+
+bee 是原版 Android 客户端的安全重打包版本（深色模式、登录态保持、新图标与立绘），同时在同一仓库中提供原生的 Windows 桌面代理客户端。
+
+## 目录结构
+- `apk/`：原始 APK（仅用于离线重打包构建）
+- `art/`、`overlay/`、`helper/`、`scripts/`、`build.sh`：Android 重打包与深色适配补丁
+- `pc/`：Windows 原生桌面客户端（C# / WinForms / .NET 8，单文件 exe，内嵌 Xray-core）
+
+## 下载
+- Android（bee.apk）：见本仓库 Releases 中以 `v2026.` 开头的 APK Release
+- Windows 桌面客户端（bee-windows-x64.exe）：见本仓库 Releases 中以 `win-v` 开头的 PC Release
+
 
 基于原版 `com.honeybee.mf1764136383` (4.17641.36383) 改包构建：
 

@@ -3,6 +3,13 @@ name: Build bee APK
 on:
   push:
     branches: [ main ]
+    paths:
+      - 'apk/**'
+      - 'art/**'
+      - 'helper/**'
+      - 'overlay/**'
+      - 'scripts/**'
+      - 'build.sh'
   workflow_dispatch:
 
 permissions:

@@ -3,3 +3,7 @@ tools/
 bee.apk
 *.zip
 *.idsig
+pc/BeeClient/bin/
+pc/BeeClient/obj/
+pc/BeeClient/Resources/xray.exe
+publish/
