@@ -53,6 +53,7 @@ public sealed class ApiClient : IDisposable
         var handler = new SocketsHttpHandler
         {
             AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate,
+            UseProxy = false, // 自身接口请求始终直连，绝不经过客户端自己开启的系统代理
             ConnectTimeout = TimeSpan.FromSeconds(8),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
@@ -307,6 +308,7 @@ public sealed class ApiClient : IDisposable
             Path = GetString(j, "path"),
             Network = GetString(j, "net"),
             Security = GetString(j, "tls"),
+            Sni = GetString(j, "sni"),
             Remarks = GetString(j, "ps"),
             Raw = text,
         };
@@ -314,6 +316,7 @@ public sealed class ApiClient : IDisposable
             throw new ApiException("节点配置不完整");
         if (string.IsNullOrEmpty(node.Network)) node.Network = "ws";
         if (string.IsNullOrEmpty(node.Path)) node.Path = "/";
+        if (string.Equals(node.Security, "none", StringComparison.OrdinalIgnoreCase)) node.Security = "";
         return node;
     }
 

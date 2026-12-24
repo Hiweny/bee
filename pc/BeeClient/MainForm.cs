@@ -21,6 +21,9 @@ public sealed class MainForm : Form
     private bool _connecting;
     private bool _connected;
     private bool _profileBusy;
+    private int _connGen;
+    private int _watchTick;
+    private bool _probing;
 
     private string _loginError = "";
     private string _toast = "";
@@ -39,6 +42,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _animTimer = new() { Interval = 16 };
     private readonly System.Windows.Forms.Timer _toastTimer = new() { Interval = 5200 };
     private readonly System.Windows.Forms.Timer _pollTimer = new() { Interval = 60_000 };
+    private readonly System.Windows.Forms.Timer _watchTimer = new() { Interval = 3_000 };
 
     // hit rectangles (client pixels)
     private RectangleF _hitMin, _hitMax, _hitClose, _hitTheme, _hitThemeLogin, _hitAccount, _hitRefresh, _hitToggle, _hitBar, _hitToast;
@@ -84,6 +88,7 @@ public sealed class MainForm : Form
         _animTimer.Tick += (_, _) => OnAnimTick();
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toast = ""; Invalidate(); };
         _pollTimer.Tick += (_, _) => OnPollTick();
+        _watchTimer.Tick += (_, _) => OnWatchTick();
     }
 
     private void OnThemeChanged()
@@ -146,6 +151,7 @@ public sealed class MainForm : Form
         Theme.Refresh();
         try { XrayManager.RestoreSystemProxy(); } catch { }
         _pollTimer.Start();
+        _watchTimer.Start();
         if (!string.IsNullOrEmpty(_session.Account) && !string.IsNullOrEmpty(_session.Password))
         {
             _profile = new UserProfile
@@ -568,6 +574,8 @@ public sealed class MainForm : Form
 
     private void StopConnection()
     {
+        _connGen++;
+        _probing = false;
         try { _xray.Stop(); } catch { }
         _connected = false;
         _session.AutoConnect = false;
@@ -585,6 +593,8 @@ public sealed class MainForm : Form
             return;
         }
         _connecting = true;
+        int gen = ++_connGen;
+        _probing = false;
         _toast = "";
         StartAnim();
         Invalidate();
@@ -624,7 +634,13 @@ public sealed class MainForm : Form
             if (node == null) throw last ?? new ApiException("节点配置获取失败");
 
             await _xray.StartAsync(node);
+            if (gen != _connGen || IsDisposed)
+            {
+                try { _xray.Stop(); } catch { }
+                return;
+            }
             _connected = true;
+            _watchTick = 0;
             _session.AutoConnect = true;
             _session.NodeName = item.Name;
             _session.AreaId = item.Id;
@@ -634,6 +650,7 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             _connected = false;
+            _connGen++;
             try { _xray.Stop(); } catch { }
             SetToast("连接失败：" + ex.Message, true);
         }
@@ -650,6 +667,8 @@ public sealed class MainForm : Form
 
     private async Task ReconnectAsync()
     {
+        _connGen++;
+        _probing = false;
         try { _xray.Stop(); } catch { }
         _connected = false;
         _connecting = false;
@@ -669,14 +688,58 @@ public sealed class MainForm : Form
                 if (!_connected) return;
                 _connected = false;
                 _connecting = false;
+                _connGen++;
+                _probing = false;
                 _session.AutoConnect = false;
                 SessionStore.SaveSession(_session);
-                SetToast("代理核心意外退出，请重新连接", true);
+                SetToast("代理核心意外退出，已自动恢复系统网络，请重新连接", true);
                 StartAnim();
                 Invalidate();
             }));
         }
         catch { }
+    }
+
+    private async void OnWatchTick()
+    {
+        if (_view != UiView.Main || !_connected || _connecting || IsDisposed) return;
+        if (!_xray.IsRunning)
+        {
+            // 核心已退出（XrayManager 已还原系统代理），同步界面状态
+            DropDeadConnection("代理核心已退出，已自动恢复系统网络，请重新连接");
+            return;
+        }
+        if (_probing) return;
+        if (++_watchTick < 4) return;
+        _watchTick = 0;
+        int gen = _connGen;
+        _probing = true;
+        bool ok = false;
+        try { ok = await _xray.ProbeAsync(6500); } catch { }
+        _probing = false;
+        if (gen != _connGen)
+        {
+            // 探测期间连接已变化，忽略本次结果
+            return;
+        }
+        if (!ok && _connected && !_connecting && !IsDisposed)
+        {
+            try { _xray.Stop(); } catch { }
+            DropDeadConnection("节点连接已失效，已自动恢复系统网络，请重新连接或切换线路");
+        }
+    }
+
+    private void DropDeadConnection(string message)
+    {
+        _connected = false;
+        _connecting = false;
+        _connGen++;
+        _probing = false;
+        _session.AutoConnect = false;
+        SessionStore.SaveSession(_session);
+        SetToast(message, true);
+        StartAnim();
+        Invalidate();
     }
 
     private async void OnPollTick()
@@ -1227,6 +1290,9 @@ public sealed class MainForm : Form
             _animTimer.Stop();
             _toastTimer.Stop();
             _pollTimer.Stop();
+            _watchTimer.Stop();
+            _probing = false;
+            _connGen++;
             Theme.Changed -= OnThemeChanged;
             _xray.Dispose();
             SessionStore.SaveSession(_session);

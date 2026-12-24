@@ -9,8 +9,8 @@
     <ApplicationIcon>Assets\bee.ico</ApplicationIcon>
     <AssemblyName>bee</AssemblyName>
     <RootNamespace>BeeClient</RootNamespace>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.0.1</Version>
+    <FileVersion>1.0.1.0</FileVersion>
     <Product>bee</Product>
     <Company>bee</Company>
     <Description>bee 桌面代理客户端</Description>

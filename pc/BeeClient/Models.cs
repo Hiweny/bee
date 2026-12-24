@@ -66,6 +66,7 @@ public sealed class VmessNode
     public string Path { get; set; } = "/";
     public string Network { get; set; } = "ws";
     public string Security { get; set; } = "tls";
+    public string Sni { get; set; } = "";
     public string Remarks { get; set; } = "";
     public string Raw { get; set; } = "";
 }
