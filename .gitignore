@@ -6,4 +6,5 @@ bee.apk
 pc/BeeClient/bin/
 pc/BeeClient/obj/
 pc/BeeClient/Resources/xray.exe
+pc/BeeClient/Resources/core.bin
 publish/

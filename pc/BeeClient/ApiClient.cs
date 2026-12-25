@@ -16,6 +16,12 @@ public sealed class TokenExpiredException : ApiException
     public TokenExpiredException(string message = "登录已过期") : base(message, 1003) { }
 }
 
+/// <summary>服务器返回了占位节点（1.1.1.1），说明请求被判定异常（常见原因：系统时间偏差过大）。</summary>
+public sealed class DummyNodeException : ApiException
+{
+    public DummyNodeException(string message) : base(message, -2) { }
+}
+
 public sealed class ApiClient : IDisposable
 {
     private const string AesKey = "ks9KUrbWJj46AftX";
@@ -39,14 +45,13 @@ public sealed class ApiClient : IDisposable
         "https://www.minysf.info:20000",
     };
 
-    private static readonly string[] ApiLinkDomains =
-    {
-        "https://www.makb9f.info:20000",
-        "https://www.mgtj8f.info:20000",
-    };
-
     private readonly HttpClient _http;
+    private DateTimeOffset? _serverDate;
     private string _activeDomain = PrimaryDomains[0];
+
+    /// <summary>服务器时间与本地时间的差值（秒，正数表示本地时间比服务器快）。</summary>
+    public double ServerClockSkewSeconds =>
+        _serverDate.HasValue ? (DateTimeOffset.UtcNow - _serverDate.Value).TotalSeconds : 0;
 
     public ApiClient()
     {
@@ -58,7 +63,7 @@ public sealed class ApiClient : IDisposable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(14) };
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "okhttp/3.12.1");
+        _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 13; Pixel 7 Build/TQ3A.230805.001)");
     }
 
     public void Dispose() => _http.Dispose();
@@ -130,13 +135,6 @@ public sealed class ApiClient : IDisposable
         Add(_activeDomain);
         foreach (var d in PrimaryDomains) Add(d);
         foreach (var d in BackupDomains) Add(d);
-        if (pathAndQuery.StartsWith("/api/evmess", StringComparison.Ordinal) ||
-            pathAndQuery.StartsWith("/myapi/apinodelist", StringComparison.Ordinal) ||
-            pathAndQuery.StartsWith("/myapi/apiuserinfo", StringComparison.Ordinal) ||
-            pathAndQuery.StartsWith("/myapi/egetinfo", StringComparison.Ordinal))
-        {
-            foreach (var d in ApiLinkDomains) Add(d);
-        }
         Exception last = null;
         foreach (var d in order)
         {
@@ -145,6 +143,7 @@ public sealed class ApiClient : IDisposable
             {
                 using var resp = await _http.GetAsync(d + pathAndQuery, ct).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode) continue;
+                if (resp.Headers.Date.HasValue) _serverDate = resp.Headers.Date.Value;
                 string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(body)) continue;
                 _activeDomain = d;
@@ -314,6 +313,18 @@ public sealed class ApiClient : IDisposable
         };
         if (string.IsNullOrEmpty(node.Address) || node.Port <= 0 || string.IsNullOrEmpty(node.Uuid))
             throw new ApiException("节点配置不完整");
+        // 服务端在请求校验不通过（典型是本地时间偏差过大）时会返回固定的占位配置：1.1.1.1 / www.google.com / aid=64
+        bool isDummy = node.Address == "1.1.1.1" ||
+                       string.Equals(node.Host, "www.google.com", StringComparison.OrdinalIgnoreCase) ||
+                       string.Equals(node.Path, "/footers", StringComparison.Ordinal);
+        if (isDummy)
+        {
+            double skew = ServerClockSkewSeconds;
+            string hint = Math.Abs(skew) >= 15
+                ? $"当前电脑时间与服务器相差约 {Math.Round(skew)} 秒"
+                : "请检查电脑的系统日期/时间是否准确";
+            throw new DummyNodeException("服务器返回了占位节点（1.1.1.1），未获取到真实线路。" + hint + "；同步 Windows 系统时间后重试。");
+        }
         if (string.IsNullOrEmpty(node.Network)) node.Network = "ws";
         if (string.IsNullOrEmpty(node.Path)) node.Path = "/";
         if (string.Equals(node.Security, "none", StringComparison.OrdinalIgnoreCase)) node.Security = "";

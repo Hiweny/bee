@@ -9,8 +9,8 @@
     <ApplicationIcon>Assets\bee.ico</ApplicationIcon>
     <AssemblyName>bee</AssemblyName>
     <RootNamespace>BeeClient</RootNamespace>
-    <Version>1.0.1</Version>
-    <FileVersion>1.0.1.0</FileVersion>
+    <Version>1.0.2</Version>
+    <FileVersion>1.0.2.0</FileVersion>
     <Product>bee</Product>
     <Company>bee</Company>
     <Description>bee 桌面代理客户端</Description>
@@ -29,6 +29,6 @@
     <EmbeddedResource Include="Resources\hero.png" LogicalName="BeeClient.hero.png" />
     <EmbeddedResource Include="Resources\head.png" LogicalName="BeeClient.head.png" />
     <EmbeddedResource Include="Assets\bee.ico" LogicalName="BeeClient.bee.ico" />
-    <EmbeddedResource Include="Resources\xray.exe" LogicalName="BeeClient.xray.exe" Condition="Exists('Resources\xray.exe')" />
+    <EmbeddedResource Include="Resources\core.bin" LogicalName="BeeClient.core.bin" Condition="Exists('Resources\core.bin')" />
   </ItemGroup>
 </Project>

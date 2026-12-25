@@ -9,6 +9,16 @@ using Microsoft.Win32;
 
 namespace BeeClient;
 
+public sealed class CoreStartException : ApiException
+{
+    public CoreStartException(string message) : base(message) { }
+}
+
+public sealed class NodeUnreachableException : ApiException
+{
+    public NodeUnreachableException(string message) : base(message) { }
+}
+
 /// <summary>
 /// 管理内置 Xray 核心与 Windows 系统代理。
 /// 关键安全原则：
@@ -23,14 +33,12 @@ public sealed class XrayManager : IDisposable
     {
         "http://www.gstatic.com/generate_204",
         "https://www.gstatic.com/generate_204",
-        "http://cp.cloudflare.com/generate_204",
-        "https://cp.cloudflare.com/generate_204",
-        "http://connectivitycheck.gstatic.com/generate_204",
-        "http://detectportal.firefox.com/success.txt",
+        "http://www.baidu.com/",
+        "https://www.baidu.com/",
     };
 
     private Process _proc;
-    private readonly string _xrayPath;
+    private readonly string _corePath;
     private readonly string _configPath;
     private readonly string _logPath;
     private readonly List<string> _recentLog = new();
@@ -43,31 +51,34 @@ public sealed class XrayManager : IDisposable
 
     public XrayManager()
     {
-        _configPath = Path.Combine(SessionStore.LocalDir, "config.json");
-        _xrayPath = Path.Combine(SessionStore.LocalDir, "xray.exe");
-        _logPath = Path.Combine(SessionStore.LocalDir, "xray.log");
+        _configPath = Path.Combine(SessionStore.LocalDir, "core-config.json");
+        _corePath = Path.Combine(SessionStore.LocalDir, "bee-core.exe");
+        _logPath = Path.Combine(SessionStore.LocalDir, "core.log");
     }
 
-    private void EnsureXray()
+    private void EnsureCore()
     {
         try
         {
-            if (File.Exists(_xrayPath) && new FileInfo(_xrayPath).Length > 2_000_000) return;
             var asm = Assembly.GetExecutingAssembly();
-            using var s = asm.GetManifestResourceStream("BeeClient.xray.exe");
+            using var s = asm.GetManifestResourceStream("BeeClient.core.bin");
             if (s == null)
-                throw new ApiException("程序未内置代理核心，请重新下载完整安装包");
-            string tmp = _xrayPath + ".tmp";
-            using (var f = File.Create(tmp))
+                throw new CoreStartException("程序未内置代理核心，请重新下载完整安装包");
+            long expected = s.CanSeek ? s.Length : 0;
+            if (File.Exists(_corePath))
             {
-                s.CopyTo(f);
+                long len = new FileInfo(_corePath).Length;
+                // 大小一致才复用，避免复用上次被杀毒软件破坏/写了一半的文件
+                if ((expected > 0 && len == expected) || (expected == 0 && len > 20_000_000)) return;
             }
-            if (File.Exists(_xrayPath)) File.Delete(_xrayPath);
-            File.Move(tmp, _xrayPath);
+            string tmp = _corePath + ".tmp";
+            using (var f = File.Create(tmp)) s.CopyTo(f);
+            if (File.Exists(_corePath)) File.Delete(_corePath);
+            File.Move(tmp, _corePath);
         }
         catch (Exception ex) when (ex is not ApiException)
         {
-            throw new ApiException("释放代理核心失败：" + ex.Message);
+            throw new CoreStartException("释放代理核心失败（可能被杀毒软件拦截，请将 bee 加入信任）：" + ex.Message);
         }
     }
 
@@ -137,7 +148,7 @@ public sealed class XrayManager : IDisposable
     {
         if (_disposed) throw new ApiException("客户端正在退出");
         StopProcessOnly();
-        EnsureXray();
+        EnsureCore();
         // 先清掉任何历史遗留的失效代理，确保以“原始网络状态”作为备份基线
         try { RestoreSystemProxy(); } catch { }
         SocksPort = FreePort();
@@ -152,7 +163,7 @@ public sealed class XrayManager : IDisposable
 
         var psi = new ProcessStartInfo
         {
-            FileName = _xrayPath,
+            FileName = _corePath,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
@@ -185,24 +196,24 @@ public sealed class XrayManager : IDisposable
         {
             if (ReferenceEquals(_proc, proc)) _proc = null;
             try { proc.Dispose(); } catch { }
-            throw new ApiException("无法启动代理核心（可能被安全软件拦截，请将 bee 加入信任）：" + ex.Message);
+            throw new CoreStartException("无法启动代理核心（可能被安全软件拦截，请将 bee 加入信任列表）：" + ex.Message);
         }
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
-        // 等两个本地端口都可连接，说明核心已完整启动
+        // 等两个本地端口都可连接，说明核心已完整启动（首次运行可能被杀毒软件扫描，给足 20 秒）
         var sw = Stopwatch.StartNew();
         bool ready = false;
-        while (sw.ElapsedMilliseconds < 4000)
+        while (sw.ElapsedMilliseconds < 20_000)
         {
             if (proc.HasExited) break;
-            if (await PortOpenAsync(SocksPort, 180).ConfigureAwait(false) &&
-                await PortOpenAsync(HttpPort, 180).ConfigureAwait(false))
+            if (await PortOpenAsync(SocksPort, 200).ConfigureAwait(false) &&
+                await PortOpenAsync(HttpPort, 200).ConfigureAwait(false))
             {
                 ready = true;
                 break;
             }
-            await Task.Delay(100).ConfigureAwait(false);
+            await Task.Delay(120).ConfigureAwait(false);
         }
 
         if (_disposed || !ReferenceEquals(_proc, proc))
@@ -217,11 +228,11 @@ public sealed class XrayManager : IDisposable
             string tail = LogTail();
             if (ReferenceEquals(_proc, proc)) _proc = null;
             KillProcess(proc);
-            throw new ApiException("代理核心启动失败" + (string.IsNullOrEmpty(tail) ? "" : "：" + tail));
+            throw new CoreStartException("代理核心启动失败" + (string.IsNullOrEmpty(tail) ? "" : "：" + tail));
         }
 
-        // 关键步骤：先实测节点是否真的能上网，通了才动系统代理
-        bool tunnelOk = await VerifyProxyAsync(HttpPort, 6500).ConfigureAwait(false);
+        // 关键步骤：先实测节点是否真的能上网，通了才动系统代理（首次握手可能较慢，给足 18 秒）
+        bool tunnelOk = await VerifyProxyAsync(HttpPort, 18_000).ConfigureAwait(false);
 
         if (_disposed || !ReferenceEquals(_proc, proc))
         {
@@ -236,7 +247,7 @@ public sealed class XrayManager : IDisposable
             if (ReferenceEquals(_proc, proc)) _proc = null;
             KillProcess(proc);
             try { RestoreSystemProxy(); } catch { }
-            throw new ApiException("当前节点无法连通，已保持系统网络设置不变，请更换其他线路重试");
+            throw new NodeUnreachableException("当前节点无法连通（节点无响应或握手超时），已保持系统网络设置不变");
         }
 
         if (!SetSystemProxy(HttpPort))
@@ -244,12 +255,12 @@ public sealed class XrayManager : IDisposable
             if (ReferenceEquals(_proc, proc)) _proc = null;
             KillProcess(proc);
             try { RestoreSystemProxy(); } catch { }
-            throw new ApiException("无法写入系统代理设置，请检查权限后重试");
+            throw new CoreStartException("无法写入系统代理设置，请检查权限后重试");
         }
     }
 
     /// <summary>通过本地代理端口实际访问探测地址，验证节点是否可用。</summary>
-    public async Task<bool> ProbeAsync(int timeoutMs = 6500)
+    public async Task<bool> ProbeAsync(int timeoutMs = 15_000)
     {
         int port = HttpPort;
         var p = _proc;
@@ -266,7 +277,7 @@ public sealed class XrayManager : IDisposable
             Proxy = new WebProxy(new Uri("http://127.0.0.1:" + httpPort)),
             UseProxy = true,
             AllowAutoRedirect = false,
-            ConnectTimeout = TimeSpan.FromMilliseconds(Math.Min(timeoutMs, 4500)),
+            ConnectTimeout = TimeSpan.FromMilliseconds(Math.Min(timeoutMs, 8000)),
             PooledConnectionLifetime = TimeSpan.FromSeconds(20),
         };
         using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
@@ -293,9 +304,9 @@ public sealed class XrayManager : IDisposable
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            // 只认明确的 200/204：Xray 在节点不通时可能返回 502，不能当作可用
+            // 核心在节点不通时可能返回 502/503/504，不能当作可用；2xx/3xx 才说明远端确实响应了
             int code = (int)resp.StatusCode;
-            return code == 204 || code == 200;
+            return code >= 200 && code < 400;
         }
         catch { return false; }
     }

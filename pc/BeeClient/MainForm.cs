@@ -584,6 +584,48 @@ public sealed class MainForm : Form
         Invalidate();
     }
 
+    private List<NodeItem> BuildConnectCandidates()
+    {
+        var list = new List<NodeItem>();
+        var selected = SessionStore.FindNode(_session, _session.NodeId);
+        if (selected != null && selected.Enable != 0) list.Add(selected);
+        string selectedRegion = null;
+        if (selected != null)
+        {
+            foreach (var r in _session.Regions)
+                if (r.Nodes.Any(n => n.Id == selected.Id)) { selectedRegion = r.Name; break; }
+        }
+        const int maxCandidates = 3;
+        // 先优先挑选其它地区的线路，避免同一地区整体故障时备选也全部不可用
+        foreach (var r in _session.Regions)
+        {
+            if (list.Count >= maxCandidates) break;
+            if (selectedRegion != null && r.Name == selectedRegion) continue;
+            foreach (var n in r.Nodes)
+            {
+                if (n.Enable == 0 || n.Id == 0) continue;
+                if (list.Any(x => x.Id == n.Id)) continue;
+                list.Add(n);
+                break;
+            }
+        }
+        if (list.Count < maxCandidates)
+        {
+            foreach (var r in _session.Regions)
+            {
+                foreach (var n in r.Nodes)
+                {
+                    if (list.Count >= maxCandidates) break;
+                    if (n.Enable == 0 || n.Id == 0) continue;
+                    if (list.Any(x => x.Id == n.Id)) continue;
+                    list.Add(n);
+                }
+                if (list.Count >= maxCandidates) break;
+            }
+        }
+        return list;
+    }
+
     private async Task StartConnectionAsync()
     {
         if (_connecting || _connected) return;
@@ -603,49 +645,68 @@ public sealed class MainForm : Form
             if (_session.Regions.Count == 0)
             {
                 try { await _api.FetchRegionsAsync(_session); } catch { }
-                EnsureSelectedNode();
             }
-            var item = SessionStore.FindNode(_session, _session.NodeId);
-            if (item == null || item.Enable == 0)
-            {
-                try { await _api.FetchRegionsAsync(_session); } catch { }
-                EnsureSelectedNode();
-                item = SessionStore.FindNode(_session, _session.NodeId);
-            }
-            if (item == null) throw new ApiException("请先选择线路");
+            EnsureSelectedNode();
+            var candidates = BuildConnectCandidates();
+            if (candidates.Count == 0) throw new ApiException("请先选择线路");
 
-            VmessNode node = null;
-            Exception last = null;
-            for (int attempt = 0; attempt < 2 && node == null; attempt++)
+            for (int ci = 0; ci < candidates.Count; ci++)
             {
-                try
+                if (gen != _connGen || IsDisposed) return;
+                var item = candidates[ci];
+                VmessNode node = null;
+                Exception fetchErr = null;
+                for (int attempt = 0; attempt < 2 && node == null; attempt++)
                 {
-                    node = await _api.FetchNodeAsync(_session, item.Id);
-                }
-                catch (Exception ex)
-                {
-                    last = ex;
-                    if (attempt == 0)
+                    try
                     {
-                        try { await _api.LoginAsync(_session, _session.Account, _session.Password); } catch { }
+                        node = await _api.FetchNodeAsync(_session, item.Id);
+                    }
+                    catch (DummyNodeException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        fetchErr = ex;
+                        if (attempt == 0)
+                        {
+                            try { await _api.LoginAsync(_session, _session.Account, _session.Password); } catch { }
+                        }
                     }
                 }
-            }
-            if (node == null) throw last ?? new ApiException("节点配置获取失败");
+                if (node == null)
+                {
+                    if (ci < candidates.Count - 1) continue;
+                    throw fetchErr ?? new ApiException("节点配置获取失败");
+                }
 
-            await _xray.StartAsync(node);
-            if (gen != _connGen || IsDisposed)
-            {
-                try { _xray.Stop(); } catch { }
-                return;
+                try
+                {
+                    await _xray.StartAsync(node);
+                    if (gen != _connGen || IsDisposed)
+                    {
+                        try { _xray.Stop(); } catch { }
+                        return;
+                    }
+                    bool changed = _session.NodeId != item.Id;
+                    _connected = true;
+                    _watchTick = 0;
+                    _session.AutoConnect = true;
+                    _session.NodeName = item.Name;
+                    _session.AreaId = item.Id;
+                    _session.NodeId = item.Id;
+                    SessionStore.SaveSession(_session);
+                    if (changed) SetToast("已自动切换到可用线路：" + item.Name, false);
+                    return;
+                }
+                catch (NodeUnreachableException ex)
+                {
+                    try { _xray.Stop(); } catch { }
+                    if (ci < candidates.Count - 1) continue;
+                    throw new NodeUnreachableException(ex.Message + "（已自动尝试 " + candidates.Count + " 条线路）");
+                }
             }
-            _connected = true;
-            _watchTick = 0;
-            _session.AutoConnect = true;
-            _session.NodeName = item.Name;
-            _session.AreaId = item.Id;
-            _session.NodeId = item.Id;
-            SessionStore.SaveSession(_session);
         }
         catch (Exception ex)
         {
@@ -653,6 +714,7 @@ public sealed class MainForm : Form
             _connGen++;
             try { _xray.Stop(); } catch { }
             SetToast("连接失败：" + ex.Message, true);
+            if (!IsDisposed) ShowConnectError(ex);
         }
         finally
         {
@@ -663,6 +725,25 @@ public sealed class MainForm : Form
                 Invalidate();
             }
         }
+    }
+
+    private void ShowConnectError(Exception ex)
+    {
+        try
+        {
+            string tips;
+            if (ex is NodeUnreachableException)
+                tips = "已自动尝试多条线路仍无法连通。\n请点击底部线路栏更换其他地区后重试，并确认 Windows 系统时间准确。";
+            else if (ex is DummyNodeException)
+                tips = "服务器判定当前请求异常（未返回真实节点）。\n请先在 Windows 设置中同步系统时间，然后重启本程序重试。";
+            else if (ex is CoreStartException)
+                tips = "代理核心未能正常启动，常见原因是杀毒软件或 Windows 安全中心拦截。\n请将本程序加入信任列表后重试。";
+            else
+                tips = "请检查网络连接后重试。";
+            string msg = "连接失败：" + ex.Message + "\n\n" + tips + "\n\n日志位置：%LOCALAPPDATA%\\bee\\core.log";
+            MessageBox.Show(this, msg, "bee 连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch { }
     }
 
     private async Task ReconnectAsync()

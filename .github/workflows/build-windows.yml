@@ -25,16 +25,18 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Download Xray core (pinned)
+      - name: Download V2Ray v5 core (same as Android client)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          curl.exe -fsSL -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v1.8.24/Xray-windows-64.zip"
-          Expand-Archive -Path xray.zip -DestinationPath xray_tmp -Force
-          Copy-Item xray_tmp\xray.exe pc\BeeClient\Resources\xray.exe -Force
-          $x = Get-Item pc\BeeClient\Resources\xray.exe
-          Write-Host "xray.exe size: $($x.Length)"
-          if ($x.Length -lt 20000000) { throw "xray.exe download looks invalid" }
+          curl.exe -fsSL -o v2ray.zip "https://github.com/v2fly/v2ray-core/releases/download/v5.29.3/v2ray-windows-64.zip"
+          Expand-Archive -Path v2ray.zip -DestinationPath v2ray_tmp -Force
+          Copy-Item v2ray_tmp\v2ray.exe pc\BeeClient\Resources\core.bin -Force
+          $x = Get-Item pc\BeeClient\Resources\core.bin
+          Write-Host "core size: $($x.Length)"
+          if ($x.Length -lt 30000000) { throw "v2ray core download looks invalid" }
+          $h = Get-FileHash pc\BeeClient\Resources\core.bin -Algorithm SHA256
+          Write-Host "core sha256: $($h.Hash)"
 
       - name: Publish single-file exe
         shell: pwsh
@@ -52,7 +54,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $f = Get-Item bee-windows-x64.exe
           Write-Host "artifact: $($f.Name) $([math]::Round($f.Length/1MB,2)) MB"
-          if ($f.Length -lt 50000000) { throw "artifact too small, embedding may have failed" }
+          if ($f.Length -lt 70000000) { throw "artifact too small, embedding may have failed" }
           Get-FileHash bee-windows-x64.exe -Algorithm SHA256 | Format-List
           $fs = [System.IO.File]::OpenRead($f.FullName)
           $bytes = New-Object byte[] 2
