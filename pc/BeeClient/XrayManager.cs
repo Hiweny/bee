@@ -388,7 +388,10 @@ public sealed class XrayManager : IDisposable
         };
         var cfg = new Dictionary<string, object>
         {
-            ["log"] = new Dictionary<string, object> { ["loglevel"] = "warning" },
+            ["log"] = new Dictionary<string, object>
+            {
+                ["loglevel"] = Environment.GetEnvironmentVariable("BEE_LOG_LEVEL") is { Length: > 0 } lv ? lv : "warning"
+            },
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["routing"] = new Dictionary<string, object> { ["domainStrategy"] = "AsIs", ["rules"] = Array.Empty<object>() },

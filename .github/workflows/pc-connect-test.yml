@@ -1,0 +1,50 @@
+name: Test bee PC connection
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'pc/ConnectTest/**'
+      - 'pc/BeeClient/**'
+      - '.github/workflows/pc-connect-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  connect-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download V2Ray v5 core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL -o v2ray.zip "https://github.com/v2fly/v2ray-core/releases/download/v5.29.3/v2ray-windows-64.zip"
+          Expand-Archive -Path v2ray.zip -DestinationPath v2ray_tmp -Force
+          Copy-Item v2ray_tmp\v2ray.exe pc\BeeClient\Resources\core.bin -Force
+          Get-Item pc\BeeClient\Resources\core.bin | Select-Object Name, Length
+
+      - name: Show runner network info
+        shell: pwsh
+        run: |
+          try { (Invoke-RestMethod -Uri "https://ipinfo.io/json" -TimeoutSec 15) | ConvertTo-Json -Compress } catch { Write-Host "ipinfo failed: $_" }
+
+      - name: Run connection test
+        shell: pwsh
+        env:
+          BEE_LOG_LEVEL: debug
+        run: |
+          dotnet run --project pc\ConnectTest\ConnectTest.csproj -c Release 2>&1 | Tee-Object -FilePath connect-test.log
+          $code = $LASTEXITCODE
+          Write-Host "EXIT CODE = $code"
+          exit $code

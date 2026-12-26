@@ -1,0 +1,12 @@
+/workspace/bee/pc/ConnectTest/bin/Release/net8.0-windows/ConnectTest
+/workspace/bee/pc/ConnectTest/bin/Release/net8.0-windows/ConnectTest.deps.json
+/workspace/bee/pc/ConnectTest/bin/Release/net8.0-windows/ConnectTest.runtimeconfig.json
+/workspace/bee/pc/ConnectTest/bin/Release/net8.0-windows/ConnectTest.dll
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ConnectTest.GeneratedMSBuildEditorConfig.editorconfig
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ConnectTest.AssemblyInfoInputs.cache
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ConnectTest.AssemblyInfo.cs
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ConnectTest.csproj.CoreCompileInputs.cache
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ConnectTest.dll
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/refint/ConnectTest.dll
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ConnectTest.genruntimeconfig.cache
+/workspace/bee/pc/ConnectTest/obj/Release/net8.0-windows/ref/ConnectTest.dll
