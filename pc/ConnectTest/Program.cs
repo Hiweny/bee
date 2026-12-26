@@ -24,7 +24,7 @@ catch (Exception ex)
 }
 Console.WriteLine("device=" + s.DeviceId + " token=" + (s.Token ?? "").Substring(0, Math.Min(8, (s.Token ?? "").Length)));
 var regions = await api.FetchRegionsAsync(s);
-int[] ids = { 0, 21, 61, 64, 71, 2, 52, 9, 6, 10 };
+int[] ids = { 21, 61, 64, 65, 66, 67, 68, 71, 0, 2 };
 bool anyOk = false;
 foreach (int id in ids)
 {
@@ -34,7 +34,7 @@ foreach (int id in ids)
     try
     {
         var node = await api.FetchNodeAsync(s, id);
-        Console.WriteLine($"addr={node.Address}:{node.Port} host={node.Host} path={node.Path} id={node.Uuid} aid={node.AlterId}");
+        Console.WriteLine($"addr={node.Address}:{node.Port} net={node.Network} sec={node.Security} host={node.Host} path={node.Path} id={node.Uuid} aid={node.AlterId}");
         var res = await RunCoreAsync(v5, BuildV5(node), 30);
         Console.WriteLine($"RESULT {(res.ok ? "SUCCESS" : "FAIL")} | {res.detail}");
         if (res.ok) { anyOk = true; break; }
@@ -43,6 +43,35 @@ foreach (int id in ids)
 }
 Console.WriteLine("\n===== NODE SCAN DONE anyOk=" + anyOk + " =====");
 return anyOk ? 0 : 2;
+
+
+static Dictionary<string, object> BuildStream(VmessNode node)
+{
+    string network = string.IsNullOrWhiteSpace(node.Network) ? "ws" : node.Network.Trim().ToLowerInvariant();
+    bool useTls = string.Equals(node.Security, "tls", StringComparison.OrdinalIgnoreCase);
+    var stream = new Dictionary<string, object>
+    {
+        ["network"] = network,
+        ["security"] = useTls ? "tls" : "none",
+    };
+    if (network == "ws")
+    {
+        stream["wsSettings"] = new Dictionary<string, object>
+        {
+            ["path"] = string.IsNullOrEmpty(node.Path) ? "/" : node.Path,
+            ["headers"] = new Dictionary<string, string> { ["Host"] = node.Host ?? "" },
+        };
+    }
+    if (useTls)
+    {
+        stream["tlsSettings"] = new Dictionary<string, object>
+        {
+            ["allowInsecure"] = true,
+            ["serverName"] = string.IsNullOrEmpty(node.Host) ? node.Address : node.Host,
+        };
+    }
+    return stream;
+}
 
 static Dictionary<string, object> BuildV5(VmessNode node)
 {
@@ -71,17 +100,7 @@ static Dictionary<string, object> BuildV5(VmessNode node)
                         },
                     },
                 },
-                ["streamSettings"] = new Dictionary<string, object>
-                {
-                    ["network"] = "ws",
-                    ["security"] = "tls",
-                    ["wsSettings"] = new Dictionary<string, object>
-                    {
-                        ["path"] = string.IsNullOrEmpty(node.Path) ? "/" : node.Path,
-                        ["headers"] = new Dictionary<string, string> { ["Host"] = node.Host ?? "" },
-                    },
-                    ["tlsSettings"] = new Dictionary<string, object> { ["allowInsecure"] = true, ["serverName"] = string.IsNullOrEmpty(node.Host) ? node.Address : node.Host },
-                },
+                ["streamSettings"] = BuildStream(node),
                 ["mux"] = new Dictionary<string, object> { ["enabled"] = false },
             },
             new Dictionary<string, object> { ["tag"] = "direct", ["protocol"] = "freedom", ["settings"] = new Dictionary<string, object>() },
