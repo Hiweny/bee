@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ConnectTest")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4460909a6172e83e00d7a97c09f8698541f6c0a9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9392e8ab67cc399abb48acfd931a50038ea57eba")]
 [assembly: System.Reflection.AssemblyProductAttribute("ConnectTest")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ConnectTest")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

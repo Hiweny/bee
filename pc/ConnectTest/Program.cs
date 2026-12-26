@@ -11,10 +11,18 @@ Console.WriteLine("== node scan test on " + Environment.OSVersion + " ==");
 string coresDir = Environment.GetEnvironmentVariable("BEE_CORES_DIR") ?? AppContext.BaseDirectory;
 string v5 = Path.Combine(coresDir, "core-v5.exe");
 
-var s = new SessionData { DeviceId = "0123456789abcdef", InstallDate = "2026-12-25" };
+var s = new SessionData { DeviceId = Guid.NewGuid().ToString("N").Substring(0, 16), InstallDate = "2026-12-25" };
 using var api = new ApiClient();
 await api.LoginAsync(s, "320689", "320689");
-await api.RefreshProfileAsync(s);
+try { await api.RefreshProfileAsync(s); }
+catch (Exception ex)
+{
+    Console.WriteLine("refresh1 failed: " + ex.Message + ", relogin...");
+    await Task.Delay(2000);
+    await api.LoginAsync(s, "320689", "320689");
+    try { await api.RefreshProfileAsync(s); } catch (Exception ex2) { Console.WriteLine("refresh2 failed: " + ex2.Message); }
+}
+Console.WriteLine("device=" + s.DeviceId + " token=" + (s.Token ?? "").Substring(0, Math.Min(8, (s.Token ?? "").Length)));
 var regions = await api.FetchRegionsAsync(s);
 int[] ids = { 0, 21, 61, 64, 71, 2, 52, 9, 6, 10 };
 bool anyOk = false;
