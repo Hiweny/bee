@@ -1,0 +1,48 @@
+name: Android emulator connect test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run app on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096
+          script: |
+            set -x
+            adb devices
+            adb shell getprop ro.product.cpu.abilist || true
+            adb shell getprop ro.product.cpu.abilist32 || true
+            adb install -r apk/orig.apk || true
+            adb shell pm list packages | grep -i honeybee || true
+            adb shell am start -n com.honeybee.mf1764136383/com.honeybee.mf1764136383.ui.SplashActivity || true
+            sleep 8
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb pull /sdcard/ui.xml ui1.xml || true
+            adb exec-out screencap -p > shot1.png || true
+            adb logcat -d -t 300 > logcat1.txt || true
+            ls -la
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-first-run
+          path: |
+            ui1.xml
+            shot1.png
+            logcat1.txt
