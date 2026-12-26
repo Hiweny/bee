@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../BeeClient/ApiClient.cs" Link="ApiClient.cs" />
+    <Compile Include="../BeeClient/Kbox.cs" Link="Kbox.cs" />
+    <Compile Include="../BeeClient/Models.cs" Link="Models.cs" />
+    <EmbeddedResource Include="../BeeClient/Resources/wb_tables.bin" LogicalName="BeeClient.wb_tables.bin" />
+  </ItemGroup>
+</Project>

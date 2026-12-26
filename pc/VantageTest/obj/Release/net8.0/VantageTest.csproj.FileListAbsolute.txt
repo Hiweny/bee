@@ -1,0 +1,15 @@
+/workspace/bee/pc/VantageTest/bin/Release/net8.0/VantageTest
+/workspace/bee/pc/VantageTest/bin/Release/net8.0/VantageTest.deps.json
+/workspace/bee/pc/VantageTest/bin/Release/net8.0/VantageTest.runtimeconfig.json
+/workspace/bee/pc/VantageTest/bin/Release/net8.0/VantageTest.dll
+/workspace/bee/pc/VantageTest/bin/Release/net8.0/VantageTest.pdb
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.GeneratedMSBuildEditorConfig.editorconfig
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.AssemblyInfoInputs.cache
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.AssemblyInfo.cs
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.csproj.CoreCompileInputs.cache
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.sourcelink.json
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.dll
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/refint/VantageTest.dll
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.pdb
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/VantageTest.genruntimeconfig.cache
+/workspace/bee/pc/VantageTest/obj/Release/net8.0/ref/VantageTest.dll

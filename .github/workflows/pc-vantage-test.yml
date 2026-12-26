@@ -1,0 +1,44 @@
+name: Vantage connection test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Download V2Ray core
+        shell: bash
+        run: |
+          set -e
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            url="https://github.com/v2fly/v2ray-core/releases/download/v5.29.3/v2ray-linux-64.zip"
+          else
+            if [ "$(uname -m)" = "arm64" ]; then
+              url="https://github.com/v2fly/v2ray-core/releases/download/v5.29.3/v2ray-macos-arm64-v8a.zip"
+            else
+              url="https://github.com/v2fly/v2ray-core/releases/download/v5.29.3/v2ray-macos-64.zip"
+            fi
+          fi
+          echo "Downloading $url"
+          curl -fsSL -o core.zip "$url"
+          mkdir -p core_dir
+          unzip -o -q core.zip v2ray -d core_dir
+          chmod +x core_dir/v2ray
+          ./core_dir/v2ray version | head -1
+      - name: Run vantage test
+        shell: bash
+        run: |
+          BEE_CORE="$PWD/core_dir/v2ray" dotnet run --project pc/VantageTest/VantageTest.csproj -c Release
