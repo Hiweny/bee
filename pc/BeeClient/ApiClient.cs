@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -46,6 +47,8 @@ public sealed class ApiClient : IDisposable
     };
 
     private readonly HttpClient _http;
+    private readonly string[] _primaryDomains;
+    private readonly string[] _backupDomains;
     private readonly string _certSha1;
     private readonly string _appVersion;
     private DateTimeOffset? _serverDate;
@@ -59,6 +62,15 @@ public sealed class ApiClient : IDisposable
     {
         _certSha1 = string.IsNullOrEmpty(certSha1Override) ? CertSha1 : certSha1Override;
         _appVersion = string.IsNullOrEmpty(appVersionOverride) ? AppVersion : appVersionOverride;
+        _primaryDomains = PrimaryDomains;
+        _backupDomains = BackupDomains;
+        string envBase = Environment.GetEnvironmentVariable("BEE_API_BASE");
+        if (!string.IsNullOrEmpty(envBase))
+        {
+            string b = envBase.TrimEnd('/');
+            _primaryDomains = new[] { b };
+            _backupDomains = new[] { b };
+        }
         var handler = new SocketsHttpHandler
         {
             AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate,
@@ -66,6 +78,12 @@ public sealed class ApiClient : IDisposable
             ConnectTimeout = TimeSpan.FromSeconds(8),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
+        string envProxy = Environment.GetEnvironmentVariable("BEE_API_PROXY");
+        if (!string.IsNullOrEmpty(envProxy))
+        {
+            handler.Proxy = new WebProxy(envProxy);
+            handler.UseProxy = true;
+        }
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(14) };
         _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 13; Pixel 7 Build/TQ3A.230805.001)");
     }
@@ -123,6 +141,7 @@ public sealed class ApiClient : IDisposable
         string code = string.IsNullOrEmpty(s.Code) ? DefaultCode : s.Code;
         string apps = Md5Hex(_certSha1 + dev);
         string kbox = Kbox.Compute(dev, t);
+        if (Environment.GetEnvironmentVariable("BEE_FAKE_KBOX") == "1") kbox = "FAKEkboxFAKEkboxFAKE==";
         string isvip = s.Level >= 2 ? "true" : "false";
         string unlimit = s.Unlimit ? "true" : "false";
         string tok = s.Token ?? "";
@@ -137,8 +156,8 @@ public sealed class ApiClient : IDisposable
         var order = new List<string>();
         void Add(string d) { if (seen.Add(d)) order.Add(d); }
         Add(_activeDomain);
-        foreach (var d in PrimaryDomains) Add(d);
-        foreach (var d in BackupDomains) Add(d);
+        foreach (var d in _primaryDomains) Add(d);
+        foreach (var d in _backupDomains) Add(d);
         Exception last = null;
         foreach (var d in order)
         {
