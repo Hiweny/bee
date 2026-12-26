@@ -34,6 +34,16 @@ jobs:
           Copy-Item v2ray_tmp\v2ray.exe pc\BeeClient\Resources\core.bin -Force
           Get-Item pc\BeeClient\Resources\core.bin | Select-Object Name, Length
 
+      - name: Download Xray core for comparison
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v1.8.24/Xray-windows-64.zip"
+          Expand-Archive -Path xray.zip -DestinationPath xray_tmp -Force
+          Copy-Item xray_tmp\xray.exe pc\ConnectTest\core-xray.exe -Force
+          Copy-Item v2ray_tmp\v2ray.exe pc\ConnectTest\core-v5.exe -Force
+          Get-ChildItem pc\ConnectTest\core-*.exe | Select-Object Name, Length
+
       - name: Show runner network info
         shell: pwsh
         run: |
