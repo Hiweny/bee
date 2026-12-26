@@ -53,6 +53,7 @@ jobs:
         shell: pwsh
         env:
           BEE_LOG_LEVEL: debug
+          BEE_CORES_DIR: ${{ github.workspace }}\pc\ConnectTest
         run: |
           dotnet run --project pc\ConnectTest\ConnectTest.csproj -c Release 2>&1 | Tee-Object -FilePath connect-test.log
           $code = $LASTEXITCODE

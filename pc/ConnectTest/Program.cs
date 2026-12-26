@@ -25,8 +25,9 @@ try
     if (item == null) item = regions.SelectMany(r => r.Nodes).First(n => n.Enable != 0 && n.Id != 0);
     Console.WriteLine("test node: " + item.Id + " " + item.Name);
 
-    string v5 = Path.GetFullPath("core-v5.exe");
-    string xray = Path.GetFullPath("core-xray.exe");
+    string coresDir = Environment.GetEnvironmentVariable("BEE_CORES_DIR") ?? AppContext.BaseDirectory;
+    string v5 = Path.Combine(coresDir, "core-v5.exe");
+    string xray = Path.Combine(coresDir, "core-xray.exe");
     if (!File.Exists(v5)) Console.WriteLine("missing " + v5);
     if (!File.Exists(xray)) Console.WriteLine("missing " + xray);
 
