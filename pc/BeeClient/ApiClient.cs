@@ -46,6 +46,8 @@ public sealed class ApiClient : IDisposable
     };
 
     private readonly HttpClient _http;
+    private readonly string _certSha1;
+    private readonly string _appVersion;
     private DateTimeOffset? _serverDate;
     private string _activeDomain = PrimaryDomains[0];
 
@@ -53,8 +55,10 @@ public sealed class ApiClient : IDisposable
     public double ServerClockSkewSeconds =>
         _serverDate.HasValue ? (DateTimeOffset.UtcNow - _serverDate.Value).TotalSeconds : 0;
 
-    public ApiClient()
+    public ApiClient(string certSha1Override = null, string appVersionOverride = null)
     {
+        _certSha1 = string.IsNullOrEmpty(certSha1Override) ? CertSha1 : certSha1Override;
+        _appVersion = string.IsNullOrEmpty(appVersionOverride) ? AppVersion : appVersionOverride;
         var handler = new SocketsHttpHandler
         {
             AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate,
@@ -117,12 +121,12 @@ public sealed class ApiClient : IDisposable
         string dev = s.DeviceId;
         string date = string.IsNullOrEmpty(s.InstallDate) ? DateTime.Now.ToString("yyyy-MM-dd") : s.InstallDate;
         string code = string.IsNullOrEmpty(s.Code) ? DefaultCode : s.Code;
-        string apps = Md5Hex(CertSha1 + dev);
+        string apps = Md5Hex(_certSha1 + dev);
         string kbox = Kbox.Compute(dev, t);
         string isvip = s.Level >= 2 ? "true" : "false";
         string unlimit = s.Unlimit ? "true" : "false";
         string tok = s.Token ?? "";
-        return $"&proto=v7&platform=android&core=5.12.1&lite=5.29.4&ver={AppVersion}&deviceid={dev}&unicode={dev}" +
+        return $"&proto=v7&platform=android&core=5.12.1&lite=5.29.4&ver={_appVersion}&deviceid={dev}&unicode={dev}" +
                $"&t={t}&code={code}&recomm_code=&f={date}&install={date}&token={tok}&package={PackageName}" +
                $"&isvip={isvip}&unlimit={unlimit}&apps={apps}&kbox={kbox}";
     }
